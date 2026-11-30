@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import ExcelJS from 'exceljs';
+import fs from 'fs';
+import path from 'path';
 
 const MONTHS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC'];
 
@@ -86,7 +88,7 @@ async function exportCapacitaciones(matrixData: Record<string, any>): Promise<Bu
     const wb = new ExcelJS.Workbook();
     
     if (templateBuffer) {
-        await wb.xlsx.load(templateBuffer);
+        await wb.xlsx.load(templateBuffer as any);
     } else {
         const ws = wb.addWorksheet('Prog. Anual Capacitaciones');
         ws.addRow(['N°', 'TEMA', 'ÁREA', 'SEDE', 'TIPO', 'MODALIDAD']);
@@ -330,7 +332,7 @@ async function exportCapacitaciones(matrixData: Record<string, any>): Promise<Bu
         }
     }
 
-    return (await wb.xlsx.writeBuffer()) as Buffer;
+    return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -341,7 +343,7 @@ async function exportInspecciones(matrixData: Record<string, any>): Promise<Buff
     const wb = new ExcelJS.Workbook();
     
     if (templateBuffer) {
-        await wb.xlsx.load(templateBuffer);
+        await wb.xlsx.load(templateBuffer as any);
     } else {
         wb.addWorksheet('Prog. Anual de Insp. SHO');
     }
@@ -658,257 +660,507 @@ async function exportInspecciones(matrixData: Record<string, any>): Promise<Buff
         grandPctCell.numFmt = '0%';
     });
 
-    return (await wb.xlsx.writeBuffer()) as Buffer;
+    return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// EXPORTAR ACTIVIDADES GENERAL (F-SIG-023)
+// EXPORTAR ACTIVIDADES GENERAL (F-SIG-023 V03)
 // ─────────────────────────────────────────────────────────────────────────────
-async function exportActividades(matrixData: Record<string, any>): Promise<Buffer> {
-    const templateBuffer = await getTemplateBuffer('actividades');
-    const wb = new ExcelJS.Workbook();
-    
-    if (templateBuffer) {
-        await wb.xlsx.load(templateBuffer);
-    } else {
-        wb.addWorksheet('Prog. Anual de Gestión');
-    }
+const FSIG023_MONTH_RANGES = [
+    { name: 'ENERO', startCol: 7, endCol: 16, pCol: 15, eCol: 16 },
+    { name: 'FEBRERO', startCol: 17, endCol: 24, pCol: 23, eCol: 24 },
+    { name: 'MARZO', startCol: 25, endCol: 32, pCol: 31, eCol: 32 },
+    { name: 'ABRIL', startCol: 33, endCol: 42, pCol: 41, eCol: 42 },
+    { name: 'MAYO', startCol: 43, endCol: 50, pCol: 49, eCol: 50 },
+    { name: 'JUNIO', startCol: 51, endCol: 58, pCol: 57, eCol: 58 },
+    { name: 'JULIO', startCol: 59, endCol: 68, pCol: 67, eCol: 68 },
+    { name: 'AGOSTO', startCol: 69, endCol: 76, pCol: 75, eCol: 76 },
+    { name: 'SETIEMBRE', startCol: 77, endCol: 84, pCol: 83, eCol: 84 },
+    { name: 'OCTUBRE', startCol: 85, endCol: 94, pCol: 93, eCol: 94 },
+    { name: 'NOVIEMBRE', startCol: 95, endCol: 102, pCol: 101, eCol: 102 },
+    { name: 'DICIEMBRE', startCol: 103, endCol: 112, pCol: 111, eCol: 112 },
+];
 
-    let ws = wb.worksheets[0];
-    for (const sheet of wb.worksheets) {
-        let isTemplate = false;
-        for (let r = 1; r <= Math.min(20, sheet.rowCount); r++) {
-            for (let c = 1; c <= 10; c++) {
-                if (String(sheet.getRow(r).getCell(c).value || '').toUpperCase().includes('PROGRAMA ANUAL DE')) {
-                    isTemplate = true;
-                    break;
-                }
-            }
-            if (isTemplate) break;
-        }
-        if (isTemplate) {
-            ws = sheet;
-            break;
-        }
-    }
-    let startRow = 10;
-    for (let r = 1; r <= ws.rowCount; r++) {
-        const cell = ws.getRow(r).getCell(1);
-        if (cell.value === 1 || String(cell.value).match(/^\d+$/)) {
-            startRow = r;
-            break;
-        }
-    }
+const OFFICIAL_OBJECTIVES = [
+    { id: 'obj1', num: 1, fullTitle: '1. Asegurar la consulta, participación e información activa de los trabajadores y sus representantes' },
+    { id: 'obj2', num: 2, fullTitle: '2. Asegurar la formación, capacitación y entrenamiento de los trabajadores en seguridad' },
+    { id: 'obj3', num: 3, fullTitle: '3. Reducir y corregir la cantidad de condiciones inseguras mediante inspecciones continuas' },
+    { id: 'obj4', num: 4, fullTitle: '4. Identificar y evaluar permanentemente los peligros y controlar los riesgos en el origen' },
+    { id: 'obj5', num: 5, fullTitle: '5. Identificar y realizar el seguimiento al personal con enfermedades ocupacionales (Vigilancia de Salud)' },
+    { id: 'obj6', num: 6, fullTitle: '6. Garantizar la preparación y respuesta oportuna ante emergencias en obra' },
+    { id: 'obj7', num: 7, fullTitle: '7. Asegurar el cumplimiento ambiental, manejo de residuos sólidos y Plan de Manejo Ambiental (PMA)' },
+    { id: 'obj8', num: 8, fullTitle: '8. Garantizar el cumplimiento y actualización de la matriz de requisitos legales aplicables en seguridad, salud ocupacional y medio ambiente.' },
+    { id: 'obj9', num: 9, fullTitle: '9. Promover y ejecutar acciones de mejora continua derivados de inspecciones, auditorías, incidentes y revisiones del sistema de gestión SSTMA.' },
+];
 
-    const ALL_OBJECTIVES = [
-        { id: 'obj1', label: 'OBJ 01: Participación y SCSST' },
-        { id: 'obj2', label: 'OBJ 02: Capacitación y Entrenamiento' },
-        { id: 'obj3', label: 'OBJ 03: Inspecciones de Seguridad' },
-        { id: 'obj4', label: 'OBJ 04: Control de Peligros y RAC' },
-        { id: 'obj5', label: 'OBJ 05: Vigilancia de Salud y EMO' },
-        { id: 'obj6', label: 'OBJ 06: Emergencias y Simulacros' },
-        { id: 'obj7', label: 'OBJ 07: Gestión Ambiental y PMA' },
-        { id: 'obj8', label: 'OBJ 08: Requisitos Legales SSTMA' },
-        { id: 'obj9', label: 'OBJ 09: Mejora Continua y Auditorías' },
+function normalizeActivityKey(str: string): string {
+    return (str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function getCellText(cell: ExcelJS.Cell): string {
+    const val = cell.value;
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'object' && 'richText' in val) {
+        return (val as any).richText.map((rt: any) => rt.text).join('').trim();
+    }
+    if (typeof val === 'object' && 'result' in val) {
+        return String((val as any).result ?? '').trim();
+    }
+    return String(val).trim();
+}
+
+async function getPhysicalActividadesTemplate(): Promise<Buffer | null> {
+    const candidatePaths = [
+        path.join(process.cwd(), 'public', 'templates', 'digital', 'F-SIG-023 Programa Anual de Gestión SSTMA B V03 20.11.2023.xlsx'),
+        path.join(process.cwd(), 'public', 'templates', 'F-SIG-023 Programa Anual de Gestión SSTMA B V03 20.11.2023.xlsx'),
     ];
+    for (const p of candidatePaths) {
+        if (fs.existsSync(p)) {
+            return fs.readFileSync(p);
+        }
+    }
+    return null;
+}
 
-    const refRow = ws.getRow(startRow);
-    const styles: any[] = [];
-    for(let c=1; c<=113; c++) {
-        styles.push(JSON.parse(JSON.stringify(refRow.getCell(c).style)));
+async function exportActividades(
+    matrixData: Record<string, any> | null,
+    activitiesInput?: any[],
+    workspace?: string
+): Promise<Buffer> {
+    const physicalBuffer = await getPhysicalActividadesTemplate();
+    const templateBuffer = physicalBuffer || (await getTemplateBuffer('actividades'));
+    const wb = new ExcelJS.Workbook();
+
+    if (templateBuffer) {
+        await wb.xlsx.load(templateBuffer as any);
+    } else {
+        throw new Error('No se encontró la plantilla oficial F-SIG-023');
     }
 
-    let counter = 1;
-    let currentRowIdx = startRow;
-    
-    let footerRow = ws.rowCount;
+    const ws =
+        wb.getWorksheet('Prog. Gestión Anual SSTMA') ||
+        wb.worksheets.find(s => s.name.toLowerCase().includes('prog')) ||
+        wb.worksheets[0];
+
+    // 1. Actualizar metadatos de cabecera (fecha de actualización y sede si aplica)
+    const dateCell = ws.getCell('C10');
+    dateCell.value = new Date();
+    dateCell.numFmt = 'dd/mm/yyyy';
+    if (workspace && !workspace.toLowerCase().includes('red vial 6')) {
+        ws.getCell('C6').value = workspace.toUpperCase();
+    }
+
+    // 2. Detectar fila de inicio (16) y fila de pie (Leyenda, 33)
+    const startRow = 16;
+    let footerRow = 33;
     for (let r = startRow; r <= ws.rowCount; r++) {
-        const val = String(ws.getRow(r).getCell(1).value || '') + String(ws.getRow(r).getCell(2).value || '');
-        if (val.match(/Leyenda|Cumplimiento/i)) {
+        const aVal = getCellText(ws.getRow(r).getCell(1));
+        const dVal = getCellText(ws.getRow(r).getCell(4));
+        if (/leyenda/i.test(aVal) || /actividades programadas/i.test(dVal)) {
             footerRow = r;
             break;
         }
     }
 
+    // 3. Extraer metadatos oficiales de las filas base de la plantilla (Frecuencia, Responsable, Aplicado en, Comentarios, Altura)
+    const templateMetaList: Array<{
+        normKey: string;
+        desc: string;
+        frequency: string;
+        responsible: string;
+        appliedIn: string;
+        comments: string;
+        height?: number;
+    }> = [];
+
     for (let r = startRow; r < footerRow; r++) {
         const row = ws.getRow(r);
-        row.eachCell(cell => {
-            if (cell.type === ExcelJS.ValueType.Formula) {
-                cell.value = cell.result !== undefined ? cell.result : null;
-            }
+        const desc = getCellText(row.getCell(3));
+        if (!desc) continue;
+        templateMetaList.push({
+            normKey: normalizeActivityKey(desc),
+            desc,
+            frequency: getCellText(row.getCell(4)) || 'Mensual',
+            responsible: getCellText(row.getCell(5)) || 'Jefe de SSOMA',
+            appliedIn: getCellText(row.getCell(6)) || 'Obra',
+            comments: getCellText(row.getCell(118)) || '',
+            height: row.height,
         });
     }
 
-    if (ws._merges) {
-        const mergesToClear = [];
-        for (const rangeStr of Object.keys(ws._merges)) {
-            const m = ws._merges[rangeStr].model;
-            if (m.top >= startRow && m.bottom < footerRow) {
+    const findTemplateMeta = (desc: string) => {
+        const norm = normalizeActivityKey(desc);
+        if (!norm) return null;
+        // Exact match first
+        let found = templateMetaList.find(m => m.normKey === norm);
+        if (found) return found;
+        // Prefix / substring match (first 25 chars)
+        const prefix = norm.slice(0, 25);
+        found = templateMetaList.find(
+            m => m.normKey.includes(prefix) || norm.includes(m.normKey.slice(0, 25))
+        );
+        return found || null;
+    };
+
+    // 4. Clonar estilos de fila blanca (R17) y fila gris alternada (R19), más barras P (azul) y E (verde)
+    const whiteRefRow = ws.getRow(17);
+    const grayRefRow = ws.getRow(19);
+    const whiteStyles: any[] = [];
+    const grayStyles: any[] = [];
+    for (let c = 1; c <= 120; c++) {
+        const wsStyle = JSON.parse(JSON.stringify(whiteRefRow.getCell(c).style || {}));
+        const gsStyle = JSON.parse(JSON.stringify(grayRefRow.getCell(c).style || {}));
+        // Limpiar cualquier relleno azul heredado en las columnas de semanas (7..112)
+        if (c >= 7 && c <= 112) {
+            wsStyle.fill = { type: 'pattern', pattern: 'none' };
+            gsStyle.fill = { type: 'pattern', pattern: 'none' };
+            wsStyle.font = { name: 'Arial', size: 9, color: { argb: 'FF000000' } };
+            gsStyle.font = { name: 'Arial', size: 9, color: { argb: 'FF000000' } };
+            wsStyle.alignment = { vertical: 'middle', horizontal: 'center' };
+            gsStyle.alignment = { vertical: 'middle', horizontal: 'center' };
+        }
+        whiteStyles.push(wsStyle);
+        grayStyles.push(gsStyle);
+    }
+
+    const footerRow1Styles: any[] = [];
+    const footerRow2Styles: any[] = [];
+    const origFooter1 = ws.getRow(footerRow);
+    const origFooter2 = ws.getRow(footerRow + 1);
+    const footer1Height = origFooter1.height || 24;
+    const footer2Height = origFooter2.height || 24;
+    for (let c = 1; c <= 120; c++) {
+        footerRow1Styles.push(JSON.parse(JSON.stringify(origFooter1.getCell(c).style || {})));
+        footerRow2Styles.push(JSON.parse(JSON.stringify(origFooter2.getCell(c).style || {})));
+    }
+
+    // 5. Sanitizar fórmulas compartidas en toda la hoja para evitar errores de ExcelJS
+    ws.eachRow(row => {
+        row.eachCell({ includeEmpty: true }, cell => {
+            if (cell.type === ExcelJS.ValueType.Formula) {
+                const formula = (cell as any).formula;
+                if (formula) {
+                    cell.value = { formula, result: (cell as any).result };
+                } else {
+                    cell.value = (cell as any).result ?? null;
+                }
+            }
+        });
+    });
+
+    // 6. Construir lista ordenada de actividades agrupadas por objetivo (obj1..obj9)
+    type ActivityExportItem = {
+        objId: string;
+        objNum: number;
+        objTitle: string;
+        desc: string;
+        area: string;
+        programmed: number[];
+        executed: number[];
+    };
+
+    const orderedActivities: ActivityExportItem[] = [];
+
+    if (Array.isArray(activitiesInput) && activitiesInput.length > 0) {
+        const byObj = new Map<string, ActivityExportItem[]>();
+        for (const obj of OFFICIAL_OBJECTIVES) byObj.set(obj.id, []);
+        for (const act of activitiesInput) {
+            const objDef =
+                OFFICIAL_OBJECTIVES.find(o => o.id === act.objId) || OFFICIAL_OBJECTIVES[0];
+            const list = byObj.get(objDef.id) || [];
+            list.push({
+                objId: objDef.id,
+                objNum: objDef.num,
+                objTitle: objDef.fullTitle,
+                desc: act.desc || act.description || '',
+                area: act.area || '',
+                programmed: Array.from({ length: 12 }, (_, i) => Number(act.programmed?.[i]) || 0),
+                executed: Array.from({ length: 12 }, (_, i) => Number(act.executed?.[i]) || 0),
+            });
+            byObj.set(objDef.id, list);
+        }
+        for (const obj of OFFICIAL_OBJECTIVES) {
+            const list = byObj.get(obj.id) || [];
+            orderedActivities.push(...list);
+        }
+    } else if (matrixData) {
+        for (const obj of OFFICIAL_OBJECTIVES) {
+            const areaMap = matrixData[obj.id] || {};
+            Object.keys(areaMap).forEach(area => {
+                Object.keys(areaMap[area] || {}).forEach(desc => {
+                    const item = areaMap[area][desc];
+                    orderedActivities.push({
+                        objId: obj.id,
+                        objNum: obj.num,
+                        objTitle: obj.fullTitle,
+                        desc,
+                        area,
+                        programmed: Array.from({ length: 12 }, (_, i) => Number(item.programmed?.[i]) || 0),
+                        executed: Array.from({ length: 12 }, (_, i) => Number(item.executed?.[i]) || 0),
+                    });
+                });
+            });
+        }
+    }
+
+    if (orderedActivities.length === 0) {
+        throw new Error('No hay actividades para exportar en el programa anual.');
+    }
+
+    // 7. Descombinar todas las celdas desde startRow hacia abajo antes de ajustar filas
+    if ((ws as any)._merges) {
+        const mergesToClear: string[] = [];
+        for (const rangeStr of Object.keys((ws as any)._merges)) {
+            const m = (ws as any)._merges[rangeStr].model;
+            if (m.top >= startRow) {
                 mergesToClear.push(rangeStr);
             }
         }
-        mergesToClear.forEach(r => ws.unMergeCells(r));
-    }
-
-    const groupedActivities = new Map<string, any>();
-    ALL_OBJECTIVES.forEach(({ id, label }) => {
-        const areaMap = matrixData[id] || {};
-        Object.keys(areaMap).forEach(area => {
-            Object.keys(areaMap[area]).forEach(desc => {
-                const item = areaMap[area][desc];
-                const key = `${id}_${desc}_${area}`;
-                if (!groupedActivities.has(key)) {
-                    groupedActivities.set(key, { act: { description: desc, area }, label, mp: item.programmed, me: item.executed });
-                }
-            });
+        mergesToClear.forEach(r => {
+            try { ws.unMergeCells(r); } catch {}
         });
-    });
-
-    const monthTargetColsP: number[] = [];
-    const row7 = ws.getRow(7);
-    const MONTH_NAMES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
-    
-    for (const mName of MONTH_NAMES) {
-        let maxC = -1;
-        for (let c = 7; c <= 112; c++) {
-            const val = String(row7.getCell(c).value || '').trim().toUpperCase();
-            if (val === mName) {
-                maxC = c;
-            }
-        }
-        if (maxC !== -1) {
-            monthTargetColsP.push(maxC - 1); 
-        } else {
-            monthTargetColsP.push(7 + monthTargetColsP.length * 8); 
-        }
     }
 
-    let currentLabel = '';
-    let labelStartRow = -1;
-
-    Array.from(groupedActivities.values()).forEach((group) => {
-        const { act, label, mp, me } = group;
-        const totP = mp.reduce((a:any, b:any) => a + (Number(b) || 0), 0);
-        const totE = me.reduce((a:any, b:any) => a + (Number(b) || 0), 0);
-        const pct = totP > 0 ? (totE / totP) : 0; 
-
-        if (currentRowIdx >= footerRow) {
-            ws.insertRow(currentRowIdx, []);
+    // 8. Ajustar cantidad exacta de filas de datos entre startRow y footerRow
+    const existingDataRows = footerRow - startRow;
+    const neededDataRows = orderedActivities.length;
+    if (neededDataRows > existingDataRows) {
+        const extra = neededDataRows - existingDataRows;
+        for (let i = 0; i < extra; i++) {
+            ws.insertRow(footerRow, []);
             footerRow++;
         }
-        
-        if (label !== currentLabel) {
-            if (currentLabel !== '' && labelStartRow !== -1 && currentRowIdx - 1 > labelStartRow) {
-                ws.mergeCells(labelStartRow, 2, currentRowIdx - 1, 2);
-                ws.getCell(labelStartRow, 2).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-            }
-            currentLabel = label;
-            labelStartRow = currentRowIdx;
-        }
+    } else if (neededDataRows < existingDataRows) {
+        const removeCount = existingDataRows - neededDataRows;
+        ws.spliceRows(startRow + neededDataRows, removeCount);
+        footerRow -= removeCount;
+    }
 
-        const row = ws.getRow(currentRowIdx);
+    const lastDataRow = footerRow - 1;
+
+    // 9. Escribir cada fila de actividad con el formato oficial F-SIG-023
+    const rowPercents: number[] = [];
+    const monthlySumP = new Array(12).fill(0);
+    const monthlySumE = new Array(12).fill(0);
+    const monthlySumFulfilled = new Array(12).fill(0);
+
+    const objGroups: Array<{ objNum: number; start: number; end: number }> = [];
+
+    orderedActivities.forEach((act, idx) => {
+        const r = startRow + idx;
+        const row = ws.getRow(r);
         row.hidden = false;
-        // Removed row.height = 15 to allow auto-fit
-        
-        for(let c=1; c<=113; c++) row.getCell(c).style = JSON.parse(JSON.stringify(styles[c-1]));
 
-        row.getCell(1).value = counter++;
-        row.getCell(2).value = label;
-        row.getCell(3).value = act.description;
-        row.getCell(4).value = 'Mensual'; 
-        row.getCell(5).value = act.area || '';
-        row.getCell(6).value = act.area || 'Obra'; 
-
-        for(let c=7; c<=110; c++) row.getCell(c).value = '';
-
-        for (let i = 0; i < 12; i++) {
-            const targetP = monthTargetColsP[i];
-            const targetE = targetP + 1;
-            row.getCell(targetP).value = Number(mp[i]) || ''; 
-            row.getCell(targetE).value = Number(me[i]) || ''; 
+        // Track objective merge groups
+        const lastGrp = objGroups[objGroups.length - 1];
+        if (lastGrp && lastGrp.objNum === act.objNum) {
+            lastGrp.end = r;
+        } else {
+            objGroups.push({ objNum: act.objNum, start: r, end: r });
         }
-        
-        const sumPStrAct = monthTargetColsP.map(c => `${getColLetter(c)}${currentRowIdx}`).join('+');
-        const sumEStrAct = monthTargetColsP.map(c => `${getColLetter(c + 1)}${currentRowIdx}`).join('+');
-        
-        const pctCell = row.getCell(113);
-        pctCell.value = { formula: `IF((${sumPStrAct})>0, MIN((${sumEStrAct})/(${sumPStrAct}), 1), IF((${sumEStrAct})>0, 1, 0))` };
-        pctCell.numFmt = '0%';
-        
-        currentRowIdx++;
+
+        const isGrayObj = act.objNum % 2 === 0;
+        const rowStyles = isGrayObj ? grayStyles : whiteStyles;
+
+        for (let c = 1; c <= 120; c++) {
+            row.getCell(c).style = JSON.parse(JSON.stringify(rowStyles[c - 1]));
+            row.getCell(c).value = null;
+        }
+
+        const meta = findTemplateMeta(act.desc);
+        row.height = meta?.height || Math.max(36, Math.ceil(act.desc.length / 42) * 16 + 14);
+
+        row.getCell(1).value = act.objNum;
+        row.getCell(2).value = act.objTitle;
+        row.getCell(3).value = act.desc;
+        row.getCell(4).value = meta?.frequency || 'Mensual';
+        row.getCell(5).value = meta?.responsible || (act.area ? `Jefe de SSOMA / ${act.area}` : 'Jefe de SSOMA');
+        row.getCell(6).value = meta?.appliedIn || 'Obra';
+
+        let actTotalP = 0;
+        let actTotalE = 0;
+        let actFulfilled = 0;
+
+        for (let m = 0; m < 12; m++) {
+            const pVal = act.programmed[m];
+            const eVal = act.executed[m];
+            const { pCol, eCol } = FSIG023_MONTH_RANGES[m];
+
+            actTotalP += pVal;
+            actTotalE += eVal;
+            actFulfilled += Math.min(pVal, eVal);
+
+            monthlySumP[m] += pVal;
+            monthlySumE[m] += eVal;
+            monthlySumFulfilled[m] += Math.min(pVal, eVal);
+
+            if (pVal > 0) {
+                const pCell = row.getCell(pCol);
+                pCell.value = pVal;
+                pCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0070C0' } };
+                pCell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+                pCell.alignment = { vertical: 'middle', horizontal: 'center' };
+            }
+
+            if (eVal > 0) {
+                const eCell = row.getCell(eCol);
+                eCell.value = eVal;
+                eCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00B050' } };
+                eCell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+                eCell.alignment = { vertical: 'middle', horizontal: 'center' };
+            }
+        }
+
+        // Fórmula y resultado de ESTADO DE CUMPLIMIENTO (DI:DL, col 113..116)
+        const pRefs = FSIG023_MONTH_RANGES.map(mr => `${getColLetter(mr.pCol)}${r}`).join('+');
+        const minRefs = FSIG023_MONTH_RANGES.map(
+            mr => `MIN(${getColLetter(mr.pCol)}${r},${getColLetter(mr.eCol)}${r})`
+        ).join('+');
+        const actPct = actTotalP > 0 ? actFulfilled / actTotalP : (actTotalE > 0 ? 1 : 0);
+        rowPercents.push(actPct);
+
+        const diCell = row.getCell(113);
+        diCell.value = {
+            formula: `IF((${pRefs})>0, (${minRefs})/(${pRefs}), 0)`,
+            result: actPct,
+        };
+        diCell.numFmt = '0.0%';
+
+        // Comentarios (DN:DP, col 118..120)
+        row.getCell(118).value = meta?.comments || '';
+
+        // Combinar DI:DL y DN:DP en esta fila
+        try { ws.mergeCells(r, 113, r, 116); } catch {}
+        try { ws.mergeCells(r, 118, r, 120); } catch {}
     });
 
-    if (currentLabel !== '' && labelStartRow !== -1 && currentRowIdx - 1 > labelStartRow) {
-        ws.mergeCells(labelStartRow, 2, currentRowIdx - 1, 2);
-        ws.getCell(labelStartRow, 2).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    // 10. Combinar por objetivo columnas A (Ítem), B (Objetivo Específico) y DM (% del objetivo)
+    for (const grp of objGroups) {
+        if (grp.end > grp.start) {
+            try { ws.mergeCells(grp.start, 1, grp.end, 1); } catch {}
+            try { ws.mergeCells(grp.start, 2, grp.end, 2); } catch {}
+            try { ws.mergeCells(grp.start, 117, grp.end, 117); } catch {}
+        }
+        const slicePcts = rowPercents.slice(grp.start - startRow, grp.end - startRow + 1);
+        const avgPct =
+            slicePcts.length > 0
+                ? slicePcts.reduce((a, b) => a + b, 0) / slicePcts.length
+                : 0;
+        const dmCell = ws.getRow(grp.start).getCell(117);
+        dmCell.value = {
+            formula:
+                grp.end > grp.start
+                    ? `AVERAGE(DI${grp.start}:DI${grp.end})`
+                    : `DI${grp.start}`,
+            result: avgPct,
+        };
+        dmCell.numFmt = '0.0%';
+        dmCell.alignment = { vertical: 'middle', horizontal: 'center' };
     }
 
-    for (let r = currentRowIdx; r < footerRow; r++) {
-        const row = ws.getRow(r);
-        for(let c=1; c<=113; c++) row.getCell(c).value = null;
+    // 11. Reconstruir filas de totales al pie (footerRow y footerRow + 1)
+    const fRow1 = ws.getRow(footerRow);
+    const fRow2 = ws.getRow(footerRow + 1);
+    fRow1.hidden = false;
+    fRow2.hidden = false;
+    fRow1.height = footer1Height;
+    fRow2.height = footer2Height;
+
+    for (let c = 1; c <= 120; c++) {
+        fRow1.getCell(c).style = JSON.parse(JSON.stringify(footerRow1Styles[c - 1]));
+        fRow2.getCell(c).style = JSON.parse(JSON.stringify(footerRow2Styles[c - 1]));
+        fRow1.getCell(c).value = null;
+        fRow2.getCell(c).value = null;
     }
 
-    const fRow = ws.getRow(footerRow);
-    const fRowPct = ws.getRow(footerRow + 1);
-    
-    for(let c=7; c<=112; c++) {
+    fRow1.getCell(1).value = 'Leyenda:  P = Programado   E = Ejecutado   R = Reprogramado';
+    fRow1.getCell(4).value = 'N° de Actividades Programadas y Ejecutadas';
+    fRow2.getCell(4).value = '% Cumplimiento del Programa Mensual';
+
+    try { ws.mergeCells(footerRow, 4, footerRow, 6); } catch {}
+    try { ws.mergeCells(footerRow, 113, footerRow, 116); } catch {}
+    try { ws.mergeCells(footerRow, 118, footerRow, 120); } catch {}
+    try { ws.mergeCells(footerRow + 1, 4, footerRow + 1, 6); } catch {}
+
+    // Sumas por cada columna semanal (G..DH, cols 7..112)
+    for (let c = 7; c <= 112; c++) {
+        const colLetter = getColLetter(c);
         let colSum = 0;
-        for (let r = startRow; r < currentRowIdx; r++) {
+        for (let r = startRow; r <= lastDataRow; r++) {
             colSum += Number(ws.getRow(r).getCell(c).value) || 0;
         }
-        fRow.getCell(c).value = colSum;
+        fRow1.getCell(c).value = {
+            formula: `SUM(${colLetter}${startRow}:${colLetter}${lastDataRow})`,
+            result: colSum,
+        };
     }
 
-    const monthFirstCol: number[] = [];
-    for (const mName of MONTH_NAMES) {
-        let minC = -1;
-        for (let c = 7; c <= 112; c++) {
-            const val = String(row7.getCell(c).value || '').trim().toUpperCase();
-            if (val === mName) {
-                if (minC === -1) minC = c;
-            }
+    // Porcentaje global en DI{footerRow}
+    const allPRefsFooter = FSIG023_MONTH_RANGES.map(mr => `${getColLetter(mr.pCol)}${footerRow}`).join('+');
+    const allERefsFooter = FSIG023_MONTH_RANGES.map(mr => `${getColLetter(mr.eCol)}${footerRow}`).join('+');
+    const grandP = monthlySumP.reduce((a, b) => a + b, 0);
+    const grandFulfilled = monthlySumFulfilled.reduce((a, b) => a + b, 0);
+    const grandPct = grandP > 0 ? grandFulfilled / grandP : 0;
+
+    const diFooterCell = fRow1.getCell(113);
+    diFooterCell.value = {
+        formula: `IF((${allPRefsFooter})>0, MIN((${allERefsFooter})/(${allPRefsFooter}), 1), 0)`,
+        result: grandPct,
+    };
+    diFooterCell.numFmt = '0.00%';
+
+    // Porcentajes mensuales en footerRow + 1 y barra superior verde (Fila 9)
+    const topBarRow = ws.getRow(9);
+    const monthlyPcts: number[] = [];
+
+    for (let m = 0; m < 12; m++) {
+        const mr = FSIG023_MONTH_RANGES[m];
+        try { ws.mergeCells(footerRow + 1, mr.startCol, footerRow + 1, mr.endCol); } catch {}
+
+        const pWeekCols: string[] = [];
+        const eWeekCols: string[] = [];
+        for (let c = mr.startCol; c <= mr.endCol; c += 2) {
+            pWeekCols.push(`${getColLetter(c)}${footerRow}`);
+            eWeekCols.push(`${getColLetter(c + 1)}${footerRow}`);
         }
-        monthFirstCol.push(minC !== -1 ? minC : -1);
+
+        const mPct = monthlySumP[m] > 0
+            ? Math.min(monthlySumFulfilled[m] / monthlySumP[m], 1)
+            : (monthlySumE[m] > 0 ? 1 : 0);
+        monthlyPcts.push(mPct);
+
+        const f2Cell = fRow2.getCell(mr.startCol);
+        f2Cell.value = {
+            formula: `IF((${pWeekCols.join('+')})>0, MIN((${eWeekCols.join('+')})/(${pWeekCols.join('+')}), 1), 0)`,
+            result: mPct,
+        };
+        f2Cell.numFmt = '0%';
+
+        // Actualizar barra superior verde Fila 9 (G9, Q9, Y9, ...)
+        const startLetter = getColLetter(mr.startCol);
+        const topCell = topBarRow.getCell(mr.startCol);
+        topCell.value = {
+            formula: `(${startLetter}${footerRow + 1}/${startLetter}10)`,
+            result: mPct,
+        };
+        topCell.numFmt = '0%';
     }
 
-    let grandP = 0;
-    let grandE = 0;
-    let grandFulfilled = 0;
+    // Actualizar DI9 (Estado de Cumplimiento Anual en barra superior verde)
+    const avgMonthlyPct = monthlyPcts.reduce((a, b) => a + b, 0) / 12;
+    const di9Cell = topBarRow.getCell(113);
+    di9Cell.value = {
+        formula: 'SUM(G9:DH9)/12',
+        result: avgMonthlyPct,
+    };
+    di9Cell.numFmt = '0%';
 
-    for (let i = 0; i < 12; i++) {
-        if (monthFirstCol[i] !== -1) {
-            const targetP = monthTargetColsP[i];
-            const targetE = targetP + 1;
-            
-            let totalP = 0;
-            let totalE = 0;
-            let totalFulfilled = 0;
-            
-            for (let r = startRow; r < currentRowIdx; r++) {
-                const pVal = Number(ws.getRow(r).getCell(targetP).value) || 0;
-                const eVal = Number(ws.getRow(r).getCell(targetE).value) || 0;
-                totalP += pVal;
-                totalE += eVal;
-                totalFulfilled += Math.min(pVal, eVal);
-            }
-            
-            grandP += totalP;
-            grandE += totalE;
-            grandFulfilled += totalFulfilled;
-
-            const pct = totalP > 0 ? (totalFulfilled / totalP) : (totalE > 0 ? 1 : 0);
-            const cell = fRowPct.getCell(monthFirstCol[i]);
-            cell.value = pct;
-            cell.numFmt = '0%';
-        }
-    }
-
-    const footerPctCell = fRow.getCell(113);
-    const grandPct = grandP > 0 ? (grandFulfilled / grandP) : (grandE > 0 ? 1 : 0);
-    footerPctCell.value = grandPct;
-    footerPctCell.numFmt = '0%';
-
-    return (await wb.xlsx.writeBuffer()) as Buffer;
+    return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -926,10 +1178,12 @@ export async function POST(req: NextRequest) {
 
     try {
         const body = await req.json();
-        const matrixData = body.matrixData;
+        const matrixData = body.matrixData || null;
+        const activities = body.activities || null;
+        const workspace = body.workspace || 'Red Vial 6';
 
-        if (!matrixData) {
-             return NextResponse.json({ error: 'Faltan datos de matriz' }, { status: 400 });
+        if (!matrixData && !activities) {
+             return NextResponse.json({ error: 'Faltan datos de matriz o actividades' }, { status: 400 });
         }
 
         let buffer: Buffer;
@@ -942,8 +1196,9 @@ export async function POST(req: NextRequest) {
             buffer = await exportInspecciones(matrixData);
             filename = 'Programa_Anual_Inspecciones_2026.xlsx';
         } else {
-            buffer = await exportActividades(matrixData);
-            filename = 'Programa_Anual_Actividades_2026.xlsx';
+            buffer = await exportActividades(matrixData, activities, workspace);
+            const safeWs = String(workspace).replace(/\s+/g, '_');
+            filename = `F-SIG-023_Programa_Anual_SSOMA_2026_${safeWs}.xlsx`;
         }
 
         return new NextResponse(buffer as unknown as BodyInit, {

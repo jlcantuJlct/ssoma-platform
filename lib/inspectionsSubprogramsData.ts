@@ -345,6 +345,23 @@ export function matchInspectionRecordsForTopic(
 }
 
 /**
+ * Determina si una fila del subprograma corresponde a Inspección Trimestral / Interna del SCSST
+ * (sin importar si aparece en la pestaña Subcomité SCSST o dentro de Inspecciones de Seguridad).
+ */
+export function isScsstInspectionItem(
+    item: Pick<InspectionSubprogramItem, 'title' | 'formCode' | 'responsable'>,
+    subprogKey?: string
+): boolean {
+    if (subprogKey === 'subprog_insp_scsst') return true;
+    const combined = normalize(`${item.title || ''} ${item.formCode || ''} ${item.responsable || ''}`);
+    return (
+        combined.includes('scsst') ||
+        combined.includes('subcomite') ||
+        (combined.includes('trimestral') && (combined.includes('inspecc') || combined.includes('imspecc')))
+    );
+}
+
+/**
  * Vincula inspecciones del SCSST registradas en Control SCSST (evidence_center_records)
  */
 export function matchScsstInspectionRecords(
@@ -360,21 +377,23 @@ export function matchScsstInspectionRecords(
 
         let m = -1;
         if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
-            const parts = rawDate.split('-');
-            m = parseInt(parts[1], 10) - 1;
+            m = parseInt(rawDate.split('-')[1], 10) - 1;
+        } else if (typeof rawDate === 'string' && /^\d{2}\/\d{2}\/\d{4}/.test(rawDate)) {
+            m = parseInt(rawDate.split('/')[1], 10) - 1;
         } else {
             const d = new Date(rawDate);
             if (!isNaN(d.getTime())) m = d.getMonth();
         }
         if (m !== monthIdx) return false;
 
-        const isScsstObj = String(rec.objective || '').toUpperCase().includes('OBJ 01') || String(rec.objective || '').toUpperCase().includes('OBJ 1');
-        const act = normalize(rec.activity || rec.description || '');
+        const objStr = String(rec.objective || '').toUpperCase();
+        const isScsstObj = objStr.includes('OBJ 01') || objStr.includes('OBJ 1') || objStr.includes('SCSST');
+        const combined = normalize(`${rec.activity || ''} ${rec.description || ''} ${rec.category || ''} ${rec.title || ''}`);
 
         // Excluir capacitaciones u otras actividades no relacionadas
-        if (act.includes('capacitac')) return false;
+        if (combined.includes('capacitac')) return false;
 
-        return (isScsstObj || act.includes('scsst') || act.includes('subcomite')) && (act.includes('inspecci') || act.includes('trimestral'));
+        return (isScsstObj || combined.includes('scsst') || combined.includes('subcomite')) && (combined.includes('inspecci') || combined.includes('trimestral'));
     });
 }
 
@@ -777,7 +796,7 @@ export function generateInspectionExcelWorkbook(
                 let e = 0;
 
                 if (p > 0) {
-                    if (isScsst) {
+                    if (isScsst || isScsstInspectionItem(it, key)) {
                         const matched = matchScsstInspectionRecords(m, evidenceRecords);
                         e = matched.length > 0 ? matched.length : ((it.executed && it.executed[m]) || 0);
                     } else {

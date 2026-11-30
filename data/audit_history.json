@@ -1,5 +1,253 @@
 [
   {
+    "id": "3ebbb122-034c-49d0-90c9-a8bdadabf09b",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN PMA: 121 items",
+    "module": "PMA",
+    "details": "Última carga",
+    "timestamp": "2026-11-28T14:20:40.890Z"
+  },
+  {
+    "id": "1156380f-b1f1-4ccc-9feb-ec41c5505446",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN PMA: 121 items",
+    "module": "PMA",
+    "details": "Última carga",
+    "timestamp": "2026-11-28T14:20:39.490Z"
+  },
+  {
+    "id": "51a85596-c8d1-4d56-9cbc-2f1a7430ae74",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795806899822",
+    "timestamp": "2026-11-27T20:46:48.496Z"
+  },
+  {
+    "id": "2c88830f-6d27-446a-97cc-60685ebc4093",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795807286010",
+    "timestamp": "2026-11-27T20:46:42.203Z"
+  },
+  {
+    "id": "422a4f2b-16ab-451d-8f4f-897f9a27d158",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795808737719",
+    "timestamp": "2026-11-27T20:46:36.913Z"
+  },
+  {
+    "id": "28770263-0794-4daf-b1a3-cc5740dac86a",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795808985005",
+    "timestamp": "2026-11-27T20:46:32.701Z"
+  },
+  {
+    "id": "68a2eb2d-ddf1-4e22-aba9-46b312098cda",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795809099430",
+    "timestamp": "2026-11-27T20:46:27.027Z"
+  },
+  {
+    "id": "7e6d9822-04dc-459a-a8b9-3f4b3a0a13bc",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795809425549",
+    "timestamp": "2026-11-27T20:46:20.432Z"
+  },
+  {
+    "id": "72887210-0bfa-4f65-8a58-483111b6834a",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795809586306",
+    "timestamp": "2026-11-27T20:46:12.178Z"
+  },
+  {
+    "id": "3e650902-421e-4e89-b7f3-dc44f8990899",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795809857599",
+    "timestamp": "2026-11-27T20:46:03.906Z"
+  },
+  {
+    "id": "7a7776c2-765a-44f2-bc09-0dc18f19fe02",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795810002333",
+    "timestamp": "2026-11-27T20:45:58.243Z"
+  },
+  {
+    "id": "f4325b5c-6a5b-4476-b39c-5b142fdc73c0",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795810863503",
+    "timestamp": "2026-11-27T20:45:18.651Z"
+  },
+  {
+    "id": "39183ede-dd3b-48af-9a6e-08acf5605df8",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795810058552",
+    "timestamp": "2026-11-27T20:45:12.059Z"
+  },
+  {
+    "id": "21f3e7e1-b3d1-4060-b222-d93cf0221b17",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795810171099",
+    "timestamp": "2026-11-27T20:45:06.510Z"
+  },
+  {
+    "id": "fe490c41-98a4-40fe-ba61-725593b98341",
+    "user_name": "Admin",
+    "action": "ELIMINACIÓN INSPECCIÓN",
+    "module": "Inspecciones",
+    "details": "ID: 1795811733543",
+    "timestamp": "2026-11-27T20:45:00.054Z"
+  },
+  {
+    "id": "259c9adb-963d-45e5-be77-04a7bb4719ce",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:07:29.435Z"
+  },
+  {
+    "id": "3744a890-3298-4b58-bb47-42b7fd2a6b26",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:07:18.116Z"
+  },
+  {
+    "id": "c19da644-676a-48f3-aca6-e27ad8373c96",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:07:07.739Z"
+  },
+  {
+    "id": "e900dbb0-c239-4771-9ec5-795b146821b4",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:07:05.334Z"
+  },
+  {
+    "id": "4ad1813c-8ea2-4a98-8422-ca4ee629cf3f",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:06:36.071Z"
+  },
+  {
+    "id": "0271156f-5a56-4d81-922a-36e10fac4633",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:06:29.369Z"
+  },
+  {
+    "id": "b08a8131-0573-4803-9423-9489660f76cc",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:00:01.638Z"
+  },
+  {
+    "id": "ff4cc2af-994e-4d6e-80f6-f062db16c9e1",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T02:00:00.728Z"
+  },
+  {
+    "id": "d56c0f42-3087-41d3-afc3-aaaed8bc239f",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:42:19.649Z"
+  },
+  {
+    "id": "8140991f-a996-4205-9ad4-6b6bdb828a87",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:42:18.790Z"
+  },
+  {
+    "id": "d9b7ffdd-5408-4e43-93e9-1d6e7e4975d5",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:34:31.074Z"
+  },
+  {
+    "id": "c861968b-bdf1-4876-ac4f-409228de5b5e",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:34:27.159Z"
+  },
+  {
+    "id": "79f376e3-c728-47fb-bf0f-76b5c68d8b75",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:33:56.133Z"
+  },
+  {
+    "id": "9ec188b1-c88c-4f2f-be61-ee3f36437f8f",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:33:50.980Z"
+  },
+  {
+    "id": "f0423928-afa4-46b0-9054-01d027cff687",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:29:30.086Z"
+  },
+  {
+    "id": "2960a8c8-ff13-4584-a67d-c811a1509966",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-11-27T01:29:28.540Z"
+  },
+  {
     "id": "09e7e87c-6dc0-4198-8237-fb450e9e6f20",
     "user_name": "Jose Luis Cancino",
     "action": "EVIDENCIA ACTUALIZADA: Reunión ordinaria del Subcomité de seguridad y salud en el trabajo (SCSST).",

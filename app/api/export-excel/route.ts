@@ -2135,9 +2135,22 @@ export async function POST(req: Request) {
                     }
  } else if (isCampamento || isCocinaComedor || isLaboratorio) {
                   worksheet.getCell("E4").value = meta.proyecto || ""; worksheet.getCell("E5").value = meta.area || ""; worksheet.getCell("K5").value = meta.fecha || ""; worksheet.getCell("D6").value = meta.inspector || ""; worksheet.getCell(isCampamento ? "D7" : "D7").value = meta.cargo || ""; worksheet.getCell("D8").value = meta.responsable || "";
-                  if (isCocinaComedor || isLaboratorio) {
-                      if (meta.tipoInspeccion === 'Planificada' || data.tipoInspeccion === 'Planificada') worksheet.getCell("A10").value = "x";
-                      else worksheet.getCell("A11").value = "x";
+                  if (isCampamento || isCocinaComedor || isLaboratorio) {
+                      const tipoInsp = String(meta.tipoInspeccion || data.tipoInspeccion || "Planificada").trim().toLowerCase();
+                      if (tipoInsp.includes("no planificada") || tipoInsp.includes("no planeada")) {
+                          worksheet.getCell("A10").value = "";
+                          worksheet.getCell("A11").value = "X";
+                          worksheet.getCell("A11").alignment = { horizontal: "center", vertical: "middle" };
+                      } else if (tipoInsp.includes("otro")) {
+                          worksheet.getCell("A10").value = "";
+                          worksheet.getCell("A11").value = "";
+                          worksheet.getCell("A12").value = "X";
+                          worksheet.getCell("A12").alignment = { horizontal: "center", vertical: "middle" };
+                      } else {
+                          worksheet.getCell("A10").value = "X";
+                          worksheet.getCell("A10").alignment = { horizontal: "center", vertical: "middle" };
+                          worksheet.getCell("A11").value = "";
+                      }
                   }
                   if (firmas.inspectorFirma && typeof firmas.inspectorFirma === 'string' && firmas.inspectorFirma.includes('data:image')) {
                       try { const imgId = workbook.addImage({ base64: firmas.inspectorFirma.replace(/^data:image\/\w+;base64,/, ""), extension: 'png' }); worksheet.addImage(imgId, { tl: { col: 10, row: 6 }, ext: { width: 120, height: 40 } }); } catch(e) {}

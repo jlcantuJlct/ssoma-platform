@@ -17,6 +17,7 @@ const DEFAULT_CONTACTS: Contact[] = [
   { id: '7', name: 'Javier Uculmana', email: 'juculmana@casacontratistas.com' },
   { id: '8', name: 'Jorge Jhosimar Espinoza', email: 'jespinoza@casacontratistas.com' },
   { id: '9', name: 'Gladis Arostes', email: 'garoste@casacontratistas.com' },
+  { id: '10', name: 'V. Zurita', email: 'vzurita@casacontratistas.com' },
 ];
 
 const SENDERS = [
@@ -65,7 +66,16 @@ export function EmailReportModal({
       }
       const stored = localStorage.getItem('ssoma_contacts');
       if (stored) {
-        setContacts(JSON.parse(stored));
+        const parsed: Contact[] = JSON.parse(stored);
+        const existingEmails = new Set(parsed.map(c => c.email.toLowerCase()));
+        const missingDefaults = DEFAULT_CONTACTS.filter(d => !existingEmails.has(d.email.toLowerCase()));
+        if (missingDefaults.length > 0) {
+          const merged = [...parsed, ...missingDefaults];
+          setContacts(merged);
+          localStorage.setItem('ssoma_contacts', JSON.stringify(merged));
+        } else {
+          setContacts(parsed);
+        }
       } else {
         setContacts(DEFAULT_CONTACTS);
         localStorage.setItem('ssoma_contacts', JSON.stringify(DEFAULT_CONTACTS));

@@ -22,6 +22,94 @@ const CERTIFICATE_GROUPS = {
     ]
 };
 
+const normalizeText = (text: string) =>
+    (text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+interface CertificateColumn {
+    id: string;
+    title: string;
+    subtitle: string;
+    accentBorder: string;
+    badgeClass: string;
+    iconBg: string;
+    match: (docType: string) => boolean;
+}
+
+const CERTIFICATE_COLUMNS: CertificateColumn[] = [
+    {
+        id: 'transporte-banos',
+        title: 'Certificado de Transporte de Baños',
+        subtitle: 'Transporte',
+        accentBorder: 'border-t-sky-500',
+        badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+        iconBg: 'bg-sky-500/10 text-sky-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return n.includes('transporte') && n.includes('bano');
+        }
+    },
+    {
+        id: 'transporte-residuos',
+        title: 'Certificado de Transporte de Residuos',
+        subtitle: 'Transporte',
+        accentBorder: 'border-t-amber-500',
+        badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        iconBg: 'bg-amber-500/10 text-amber-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return n.includes('transporte') && (n.includes('rrss') || n.includes('residuo'));
+        }
+    },
+    {
+        id: 'transporte-aguas-pozo',
+        title: 'Certificado de Transporte de Aguas Residuales de Pozo Séptico',
+        subtitle: 'Transporte',
+        accentBorder: 'border-t-cyan-500',
+        badgeClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
+        iconBg: 'bg-cyan-500/10 text-cyan-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return n.includes('transporte') && (n.includes('pozo') || n.includes('agua'));
+        }
+    },
+    {
+        id: 'disposicion-banos',
+        title: 'Certificado de Disposición de Baños',
+        subtitle: 'Disposición Final',
+        accentBorder: 'border-t-emerald-500',
+        badgeClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        iconBg: 'bg-emerald-500/10 text-emerald-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return n.includes('disposicion') && n.includes('bano');
+        }
+    },
+    {
+        id: 'disposicion-residuos',
+        title: 'Certificado de Disposición de Residuos',
+        subtitle: 'Disposición Final',
+        accentBorder: 'border-t-violet-500',
+        badgeClass: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+        iconBg: 'bg-violet-500/10 text-violet-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return n.includes('disposicion') && (n.includes('rrss') || n.includes('residuo'));
+        }
+    },
+    {
+        id: 'disposicion-aguas-pozo',
+        title: 'Certificado de Disposición de Aguas de Pozo Séptico',
+        subtitle: 'Disposición Final',
+        accentBorder: 'border-t-teal-500',
+        badgeClass: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+        iconBg: 'bg-teal-500/10 text-teal-400',
+        match: (docType: string) => {
+            const n = normalizeText(docType);
+            return !n.includes('transporte') && (n.includes('disposicion') || n.includes('inspeccion') || n.includes('agua')) && n.includes('pozo');
+        }
+    }
+];
+
 export default function GestionResiduosPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<any[]>([]);
@@ -229,10 +317,132 @@ export default function GestionResiduosPage() {
         setUploadedFiles(prev => prev.filter((_, index) => index !== indexToRemove));
     };
 
+    const filteredRecords = records.filter(r =>
+        (!filterDocType || r.documentType === filterDocType) &&
+        (!filterDate || r.date === filterDate) &&
+        (!filterLocation || r.zona?.includes(filterLocation))
+    );
+
+    const getColumnRecords = (col: CertificateColumn) =>
+        filteredRecords.filter(r => col.match(r.documentType));
+
+    const otherRecords = filteredRecords.filter(
+        r => !CERTIFICATE_COLUMNS.some(col => col.match(r.documentType))
+    );
+
+    const visibleColumns = filterDocType
+        ? CERTIFICATE_COLUMNS.filter(col => col.match(filterDocType))
+        : CERTIFICATE_COLUMNS;
+
+    const renderRecordCard = (rec: any, iconBg: string) => (
+        <Card key={rec.id} className="bg-slate-950/90 border-slate-800 hover:border-emerald-500/30 transition-all">
+            <div className="p-3.5">
+                <div className="flex justify-between items-start gap-2 mb-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <div className={`w-7 h-7 rounded-lg ${iconBg} font-black flex items-center justify-center text-xs shrink-0`}>
+                            <FileText size={14} />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-white flex items-center gap-1">
+                                <Calendar size={11} className="text-slate-400 shrink-0" /> {rec.date}
+                            </p>
+                            <p className="text-[10px] text-slate-500 truncate" title={rec.documentType}>{rec.documentType}</p>
+                        </div>
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                        <button
+                            onClick={() => handleEdit(rec)}
+                            className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-lg transition-all flex items-center justify-center"
+                            title="Editar"
+                        >
+                            <Edit2 size={13} />
+                        </button>
+                        <button
+                            onClick={() => exportRecordToPDF('Gestión de Residuos', rec, `Gestion_Residuos_${rec.date}.pdf`)}
+                            className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-lg transition-all flex items-center justify-center"
+                            title="Descargar Fila en PDF"
+                        >
+                            <DownloadCloud size={13} />
+                        </button>
+                        <button
+                            onClick={() => handleDelete(rec.id)}
+                            className="p-1.5 bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-lg transition-all"
+                            title="Eliminar"
+                        >
+                            <Trash2 size={13} />
+                        </button>
+                    </div>
+                </div>
+                <div className="pt-2 border-t border-slate-800/50">
+                    <p className="text-[9px] font-black text-slate-600 uppercase">Zona / Proyecto</p>
+                    <p className="text-[10px] text-slate-300 truncate" title={rec.zona}>{rec.zona || '—'}</p>
+                </div>
+                {rec.fileUrls && rec.fileUrls.length > 0 && (
+                    <div className="pt-2 mt-2 border-t border-slate-800/50">
+                        <p className="text-[9px] font-black text-slate-600 uppercase mb-1.5">Archivos Adjuntos ({rec.fileUrls.length})</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {rec.fileUrls.map((url: string, idx: number) => (
+                                <div key={idx} className="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5">
+                                    <span className="text-[10px] font-bold text-slate-400">Arch. {idx + 1}</span>
+                                    <button
+                                        onClick={() => window.open(getDriveViewerUrl(url), '_blank')}
+                                        className="p-0.5 hover:text-emerald-400 text-slate-500 transition-colors"
+                                        title="Ver"
+                                    >
+                                        <FileText size={11} />
+                                    </button>
+                                    <a
+                                        href={getDriveDownloadUrl(url)}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-0.5 hover:text-blue-400 text-slate-500 transition-colors"
+                                        title="Descargar"
+                                    >
+                                        <Download size={11} />
+                                    </a>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        </Card>
+    );
+
+    const renderColumn = (col: CertificateColumn, colRecords: any[]) => (
+        <div
+            key={col.id}
+            className={`bg-slate-900/50 border border-slate-800/80 border-t-2 ${col.accentBorder} rounded-2xl flex flex-col overflow-hidden`}
+        >
+            <div className="p-3.5 border-b border-slate-800/80 bg-slate-900/80 flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 block">
+                        {col.subtitle}
+                    </span>
+                    <h3 className="text-xs font-black text-white leading-snug mt-0.5">
+                        {col.title}
+                    </h3>
+                </div>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${col.badgeClass}`}>
+                    {colRecords.length}
+                </span>
+            </div>
+            <div className="p-3 space-y-3 flex-1">
+                {colRecords.length === 0 ? (
+                    <div className="text-center py-8 px-3 rounded-xl border border-dashed border-slate-800/80 text-slate-600 text-[10px] font-bold uppercase tracking-widest">
+                        Sin registros
+                    </div>
+                ) : (
+                    colRecords.map(rec => renderRecordCard(rec, col.iconBg))
+                )}
+            </div>
+        </div>
+    );
+
     return (
         <div className="flex h-screen bg-slate-950 text-slate-200 overflow-hidden">
             <main className="flex-1 overflow-auto p-4 md:p-8">
-                <div className="max-w-[1400px] mx-auto space-y-6">
+                <div className="max-w-[1920px] mx-auto space-y-6">
                     
                     {/* Header Premium Glassmorphism */}
                     <div className="bg-slate-900/40 backdrop-blur-md rounded-[2.5rem] border border-slate-800 p-8 shadow-2xl relative overflow-hidden">
@@ -397,11 +607,10 @@ export default function GestionResiduosPage() {
                             </h2>
                             <div className="flex items-center gap-2">
                                 <div className="text-[10px] font-mono text-slate-500 bg-slate-950 px-3 py-1 rounded-full border border-slate-800">
-                                    {records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona === filterLocation)).length} REGISTROS
+                                    {filteredRecords.length} REGISTROS
                                 </div>
                                 <button
                                     onClick={() => {
-                                        const filtered = records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation)));
                                         setIsDownloading(true);
                                         exportTableToPDF(
                                             'Gestión de Residuos',
@@ -410,23 +619,22 @@ export default function GestionResiduosPage() {
                                                 { header: 'Documento', dataKey: 'documentType' },
                                                 { header: 'Zona / Proyecto', dataKey: 'zona' },
                                             ],
-                                            filtered,
+                                            filteredRecords,
                                             `Gestion_Residuos_${new Date().toISOString().split('T')[0]}.pdf`
                                         );
                                         setIsDownloading(false);
                                     }}
-                                    disabled={isDownloading || records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation))).length === 0}
+                                    disabled={isDownloading || filteredRecords.length === 0}
                                     className="bg-slate-800 hover:bg-emerald-600 disabled:bg-slate-900 text-white px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-all border border-slate-700"
                                 >
                                     <DownloadCloud size={14} /> PDF
                                 </button>
                                 <button
                                     onClick={() => {
-                                        const filtered = records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation)));
                                         setIsDownloading(true);
-                                        handleBulkDownload(filtered, 'Gestion_Residuos.zip', setDownloadMsg).finally(() => setIsDownloading(false));
+                                        handleBulkDownload(filteredRecords, 'Gestion_Residuos.zip', setDownloadMsg).finally(() => setIsDownloading(false));
                                     }}
-                                    disabled={isDownloading || records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation))).length === 0}
+                                    disabled={isDownloading || filteredRecords.length === 0}
                                     className="bg-slate-800 hover:bg-emerald-600 disabled:bg-slate-900 text-white px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-all border border-slate-700"
                                 >
                                     {isDownloading ? <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <DownloadCloud size={14} />}
@@ -512,88 +720,42 @@ export default function GestionResiduosPage() {
                             <div className="flex justify-center py-20">
                                 <div className="w-10 h-10 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin" />
                             </div>
+                        ) : filteredRecords.length === 0 ? (
+                            <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-slate-800/60 text-slate-500 text-xs font-bold uppercase tracking-widest">
+                                No hay documentos registrados
+                            </div>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                {records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation))).length === 0 ? (
-                                    <div className="col-span-full text-center py-10 text-slate-500 text-xs font-bold uppercase tracking-widest">
-                                        No hay documentos registrados
+                            <div className="space-y-6">
+                                {/* 6 Columnas: Transporte y Disposición de Baños, Residuos y Aguas de Pozo Séptico */}
+                                {visibleColumns.length > 0 && (
+                                    <div
+                                        className={`grid grid-cols-1 gap-3 items-start ${
+                                            visibleColumns.length === 1
+                                                ? 'max-w-md'
+                                                : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
+                                        }`}
+                                    >
+                                        {visibleColumns.map(col => renderColumn(col, getColumnRecords(col)))}
                                     </div>
-                                ) : records
-                                    .filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate) && (!filterLocation || r.zona?.includes(filterLocation)))
-                                    .map(rec => (
-                                    <Card key={rec.id} className="bg-slate-950 border-slate-800 hover:border-emerald-500/30 transition-all">
-                                        <div className="p-4">
-                                            <div className="flex justify-between items-start mb-3">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 font-black flex items-center justify-center text-xs shrink-0">
-                                                        <FileText size={16} />
-                                                    </div>
-                                                    <div>
-                                                        <h3 className="font-bold text-white text-xs leading-tight line-clamp-2" title={rec.documentType}>{rec.documentType}</h3>
-                                                        <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                                                            <Calendar size={10} /> {rec.date}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="flex gap-1 shrink-0 ml-2">
-                                                    <button 
-                                                        onClick={() => handleEdit(rec)}
-                                                        className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-lg transition-all flex items-center justify-center"
-                                                        title="Editar"
-                                                    >
-                                                        <Edit2 size={14} />
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => exportRecordToPDF('Gestión de Residuos', rec, `Gestion_Residuos_${rec.date}.pdf`)}
-                                                        className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-lg transition-all flex items-center justify-center"
-                                                        title="Descargar Fila en PDF"
-                                                    >
-                                                        <DownloadCloud size={14} />
-                                                    </button>
-                                                    <button 
-                                                        onClick={() => handleDelete(rec.id)}
-                                                        className="p-1.5 bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-lg transition-all"
-                                                        title="Eliminar"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div className="pt-2 border-t border-slate-800/50">
-                                                <p className="text-[9px] font-black text-slate-600 uppercase">Zona / Proyecto</p>
-                                                <p className="text-[10px] text-slate-300 truncate">{rec.zona}</p>
-                                            </div>
-                                            {rec.fileUrls && rec.fileUrls.length > 0 && (
-                                                <div className="pt-2 mt-2 border-t border-slate-800/50">
-                                                    <p className="text-[9px] font-black text-slate-600 uppercase mb-1">Archivos Adjuntos ({rec.fileUrls.length})</p>
-                                                    <div className="flex flex-wrap gap-2">
-                                                        {rec.fileUrls.map((url: string, idx: number) => (
-                                                            <div key={idx} className="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
-                                                                <span className="text-[10px] font-bold text-slate-400">Arch. {idx + 1}</span>
-                                                                <button 
-                                                                    onClick={() => window.open(getDriveViewerUrl(url), '_blank')}
-                                                                    className="p-1 hover:text-emerald-400 text-slate-500 transition-colors"
-                                                                    title="Ver"
-                                                                >
-                                                                    <FileText size={12} />
-                                                                </button>
-                                                                <a 
-                                                                    href={getDriveDownloadUrl(url)}
-                                                                    target="_blank"
-                                                                    rel="noreferrer"
-                                                                    className="p-1 hover:text-blue-400 text-slate-500 transition-colors"
-                                                                    title="Descargar"
-                                                                >
-                                                                    <Download size={12} />
-                                                                </a>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </Card>
-                                ))}
+                                )}
+
+                                {/* Otros certificados no clasificados (fallback para no ocultar registros) */}
+                                {otherRecords.length > 0 && (
+                                    <div className="space-y-3">
+                                        {renderColumn(
+                                            {
+                                                id: 'otros-certificados',
+                                                title: 'Otros Certificados',
+                                                subtitle: 'Otros',
+                                                accentBorder: 'border-t-slate-500',
+                                                badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+                                                iconBg: 'bg-slate-500/10 text-slate-400',
+                                                match: () => true
+                                            },
+                                            otherRecords
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>

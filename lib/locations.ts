@@ -1,7 +1,8 @@
 // === START_MASTER_LOCATIONS ===
 export const DEFAULT_WORKSPACES: string[] = [
     "Red Vial 6",
-    "Longitudinal tramo 4"
+    "Longitudinal tramo 4",
+    "Ocucaje Baden"
 ];
 
 export const DEFAULT_LOCATIONS_BY_PROJECT: Record<string, string[]> = {
@@ -27,6 +28,10 @@ export const DEFAULT_LOCATIONS_BY_PROJECT: Record<string, string[]> = {
         "Acopio Huancano",
         "CAP SEAL",
         "FOGSEAL"
+    ],
+    "Ocucaje Baden": [
+        "Ocucaje Baden - Campamento",
+        "Ocucaje Baden - Frente de Trabajo"
     ]
 };
 // === END_MASTER_LOCATIONS ===

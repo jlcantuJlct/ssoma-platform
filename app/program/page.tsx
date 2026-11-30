@@ -132,6 +132,7 @@ export default function ProgramPage() {
     const [masterFilterStatus, setMasterFilterStatus] = useState<string>('all');
     const [masterSearchQuery, setMasterSearchQuery] = useState<string>('');
     const [isMasterUploading, setIsMasterUploading] = useState<boolean>(false);
+    const [isMasterExporting, setIsMasterExporting] = useState<boolean>(false);
     const [isDraggingMaster, setIsDraggingMaster] = useState<boolean>(false);
     const masterFileInputRef = useRef<HTMLInputElement>(null);
     const [programData, setProgramData] = useState<Record<string, ProgramItem[]>>({});
@@ -1742,97 +1743,53 @@ export default function ProgramPage() {
     }, [consolidatedOverview.allActivities, masterFilterObj, masterFilterArea, masterFilterMonth, masterFilterStatus, masterSearchQuery]);
 
         // Manejador de Exportación de la Matriz Consolidada Total en Excel (F-SIG-023 con P y E)
-    const handleMasterExcelExport = () => {
+    const handleMasterExcelExport = async () => {
+        if (isMasterExporting) return;
+        setIsMasterExporting(true);
         try {
-            const wb = XLSX.utils.book_new();
-            const wsData: any[][] = [];
-
-            // Encabezado institucional F-SIG-023
-            wsData.push(['', '', 'PROGRAMA ANUAL DE SEGURIDAD, SALUD EN EL TRABAJO Y MEDIO AMBIENTE 2026', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Código:', 'F-SIG-023']);
-            wsData.push(['', '', 'MATRIZ CONSOLIDADA DE CONTROL TOTAL DEL PROGRAMA', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Versión:', '03']);
-            wsData.push(['', 'SEDE / PROYECTO:', user?.workspace || 'Red Vial 6']);
-            wsData.push(['', 'FECHA DE REPORTE:', new Date().toLocaleDateString('es-PE')]);
-            wsData.push([]);
-
-            // Cabeceras de columnas
-            const h1 = ['ITEM', 'OBJ', 'OBJETIVO ESTRATÉGICO', 'ACTIVIDAD / ESTRATEGIA', 'ÁREA', 'TIPO (P/E)'];
-            MONTHS.forEach(m => h1.push(m));
-            h1.push('TOTAL P', 'TOTAL E', '% CUMPLIMIENTO');
-            wsData.push(h1);
-
             const allActs = consolidatedOverview.allActivities || [];
-            const monthlyTotalsP = new Array(12).fill(0);
-            const monthlyTotalsE = new Array(12).fill(0);
+            if (allActs.length === 0) {
+                alert('No hay actividades registradas para exportar.');
+                return;
+            }
 
-            allActs.forEach((act, idx) => {
-                const progRow: any[] = [
-                    idx + 1,
-                    act.objCode,
-                    act.objName,
-                    act.desc,
-                    act.area,
-                    'P'
-                ];
-                const execRow: any[] = [
-                    '',
-                    '',
-                    '',
-                    '',
-                    '',
-                    'E'
-                ];
-
-                for (let m = 0; m < 12; m++) {
-                    const p = act.programmed[m] || 0;
-                    const e = act.executed[m] || 0;
-                    monthlyTotalsP[m] += p;
-                    monthlyTotalsE[m] += e;
-                    progRow.push(p > 0 ? p : '');
-                    execRow.push(e > 0 ? e : '');
-                }
-
-                progRow.push(act.totalP, act.totalE, `${act.percent}%`);
-                execRow.push('', '', '');
-
-                wsData.push(progRow);
-                wsData.push(execRow);
+            const workspaceName = user?.workspace || 'Red Vial 6';
+            const res = await fetch('/api/export-program-excel?tipo=actividades', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    activities: allActs.map(act => ({
+                        objId: act.objId,
+                        objCode: act.objCode,
+                        objName: act.objName,
+                        area: act.area,
+                        desc: act.desc,
+                        programmed: act.programmed,
+                        executed: act.executed,
+                    })),
+                    workspace: workspaceName,
+                }),
             });
 
-            // Filas de totales consolidados
-            const sumP = monthlyTotalsP.reduce((a, b) => a + b, 0);
-            const sumE = monthlyTotalsE.reduce((a, b) => a + b, 0);
-            const grandPct = sumP > 0 ? `${Math.round((sumE / sumP) * 100)}%` : '0%';
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Error del servidor (${res.status})`);
+            }
 
-            const totalRowP: any[] = ['', '', '', 'TOTAL ACTIVIDADES PROGRAMADAS (P)', '', 'P'];
-            monthlyTotalsP.forEach(val => totalRowP.push(val));
-            totalRowP.push(sumP, sumE, grandPct);
-            wsData.push(totalRowP);
-
-            const totalRowE: any[] = ['', '', '', 'TOTAL ACTIVIDADES EJECUTADAS (E)', '', 'E'];
-            monthlyTotalsE.forEach(val => totalRowE.push(val));
-            totalRowE.push('', '', '');
-            wsData.push(totalRowE);
-
-            const ws = XLSX.utils.aoa_to_sheet(wsData);
-
-            ws['!cols'] = [
-                { wch: 6 },
-                { wch: 10 },
-                { wch: 32 },
-                { wch: 50 },
-                { wch: 18 },
-                { wch: 8 },
-                ...MONTHS.map(() => ({ wch: 6 })),
-                { wch: 10 },
-                { wch: 10 },
-                { wch: 14 }
-            ];
-
-            XLSX.utils.book_append_sheet(wb, ws, 'Matriz Consolidada');
-            XLSX.writeFile(wb, `F-SIG-023_Programa_Anual_SSOMA_2026_Consolidado_${(user?.workspace || 'Red_Vial_6').replace(/\s+/g, '_')}.xlsx`);
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `F-SIG-023_Programa_Anual_SSOMA_2026_${workspaceName.replace(/\s+/g, '_')}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
         } catch (err: any) {
-            console.error('Error al exportar matriz consolidada:', err);
-            alert('Error al exportar matriz: ' + (err.message || 'Error desconocido'));
+            console.error('Error al exportar matriz consolidada F-SIG-023:', err);
+            alert('Error al exportar matriz F-SIG-023: ' + (err.message || 'Error desconocido'));
+        } finally {
+            setIsMasterExporting(false);
         }
     };
 
@@ -3133,11 +3090,12 @@ export default function ProgramPage() {
                                                     </button>
                                                     <button
                                                         onClick={handleMasterExcelExport}
+                                                        disabled={isMasterExporting}
                                                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-lg shadow-blue-900/30 cursor-pointer"
                                                         title="Descargar la matriz consolidada completa en formato Excel con valores Programados (P) y Ejecutados (E) en vivo"
                                                     >
                                                         <Download size={13} />
-                                                        <span>Exportar F-SIG-023 (P y E)</span>
+                                                        <span>{isMasterExporting ? 'Generando F-SIG-023...' : 'Exportar F-SIG-023 (P y E)'}</span>
                                                     </button>
                                                 </div>
                                             </div>

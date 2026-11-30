@@ -28,6 +28,7 @@ import {
     DEFAULT_SUBPROGRAM_INSPECCIONES_SCSST,
     matchInspectionRecordsForTopic,
     matchScsstInspectionRecords,
+    isScsstInspectionItem,
     parseInspectionExcelFile,
     generateInspectionExcelWorkbook
 } from '@/lib/inspectionsSubprogramsData';
@@ -61,6 +62,7 @@ export default function InspectionsSubprogramsSection({
     const [searchTerm, setSearchTerm] = useState('');
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const progSeguridad = subprograms?.subprog_insp_seguridad || DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD;
@@ -77,7 +79,7 @@ export default function InspectionsSubprogramsSection({
         }
 
         let matched: any[] = [];
-        if (subprogKey === 'subprog_insp_scsst') {
+        if (isScsstInspectionItem(it, subprogKey)) {
             // Vincular estrictamente con las inspecciones registradas en Control SCSST (evidenceRecords)
             matched = matchScsstInspectionRecords(mIdx, evidenceRecords).map(r => ({ ...r, _type: 'EVIDENCE' }));
         } else {
@@ -203,9 +205,54 @@ export default function InspectionsSubprogramsSection({
         }
     };
 
-    const handleDownloadTemplate = () => {
-        const wb = generateInspectionExcelWorkbook(subprograms, inspectionRecords, evidenceRecords);
-        XLSX.writeFile(wb, 'F-SIG-067_Programa_Anual_Inspecciones_SSOMA_2026.xlsx');
+    const handleDownloadTemplate = async () => {
+        if (isExporting) return;
+        setIsExporting(true);
+        try {
+            const buildLiveSubprog = (prog: InspectionSubprogram, key: string) => ({
+                ...prog,
+                items: (prog.items || []).map(it => ({
+                    ...it,
+                    programmed: Array.from({ length: 12 }, (_, m) => Number(it.programmed?.[m]) || 0),
+                    executed: Array.from({ length: 12 }, (_, m) => getItemExecutionData(it, m, key).count),
+                })),
+            });
+
+            const payload = {
+                subprograms: {
+                    subprog_insp_seguridad: buildLiveSubprog(progSeguridad, 'subprog_insp_seguridad'),
+                    subprog_insp_ma: buildLiveSubprog(progMA, 'subprog_insp_ma'),
+                    subprog_insp_salud: buildLiveSubprog(progSalud, 'subprog_insp_salud'),
+                    subprog_insp_scsst: buildLiveSubprog(progSCSST, 'subprog_insp_scsst'),
+                },
+            };
+
+            const res = await fetch('/api/inspections-subprograms/export', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Error del servidor (${res.status})`);
+            }
+
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'F-SIG-067_Programa_Anual_Inspecciones_SSOMA_2026.xlsx';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err: any) {
+            console.error('Error al exportar F-SIG-067:', err);
+            alert('Error al exportar F-SIG-067: ' + (err.message || 'Error desconocido'));
+        } finally {
+            setIsExporting(false);
+        }
     };
 
     const renderTableForSubprogram = (
@@ -505,11 +552,12 @@ export default function InspectionsSubprogramsSection({
                         {/* Botón Descargar Excel */}
                         <button
                             onClick={handleDownloadTemplate}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95"
-                            title="Descargar libro Excel oficial con todas las hojas"
+                            disabled={isExporting}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 disabled:opacity-60"
+                            title="Descargar libro Excel oficial F-SIG-067 con todas las hojas"
                         >
                             <Download className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Exportar F-SIG-067</span>
+                            <span>{isExporting ? 'Generando F-SIG-067...' : 'Exportar F-SIG-067'}</span>
                         </button>
 
                         {/* Botón Guardar en Nube */}

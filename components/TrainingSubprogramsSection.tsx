@@ -69,6 +69,7 @@ export default function TrainingSubprogramsSection({
     const [searchTerm, setSearchTerm] = useState('');
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const progSeguridad = subprograms?.subprog_seguridad || DEFAULT_SUBPROGRAM_CAP_SEGURIDAD;
@@ -219,10 +220,56 @@ export default function TrainingSubprogramsSection({
         }
     };
 
-    // Descarga de Excel oficial F-SIG-066 con P y E actualizados según la plataforma
-    const handleDownloadTemplate = () => {
-        const wb = generateTrainingExcelWorkbook(subprograms, hhcRecords, evidenceRecords);
-        XLSX.writeFile(wb, "F-SIG-066_Programa_Anual_Capacitaciones_SSOMA_2026.xlsx");
+    // Descarga de Excel oficial F-SIG-066 usando la plantilla oficial con P y E en vivo
+    const handleDownloadTemplate = async () => {
+        if (isExporting) return;
+        setIsExporting(true);
+        try {
+            const buildLiveSubprog = (prog: TrainingSubprogram, key: string) => ({
+                ...prog,
+                items: (prog.items || []).map(it => ({
+                    ...it,
+                    programmed: Array.from({ length: 12 }, (_, m) => Number(it.programmed?.[m]) || 0),
+                    executed: Array.from({ length: 12 }, (_, m) => getItemExecutionData(it, m, key).count),
+                })),
+            });
+
+            const payload = {
+                subprograms: {
+                    subprog_seguridad: buildLiveSubprog(progSeguridad, 'subprog_seguridad'),
+                    subprog_salud: buildLiveSubprog(progSalud, 'subprog_salud'),
+                    subprog_ma: buildLiveSubprog(progMA, 'subprog_ma'),
+                    subprog_brigadistas: buildLiveSubprog(progBrig, 'subprog_brigadistas'),
+                    subprog_scsst: buildLiveSubprog(progSCSST, 'subprog_scsst'),
+                },
+            };
+
+            const res = await fetch('/api/training-subprograms/export', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || `Error del servidor (${res.status})`);
+            }
+
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'F-SIG-066_Programa_Anual_Capacitaciones_SSOMA_2026.xlsx';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err: any) {
+            console.error('Error al exportar F-SIG-066:', err);
+            alert('Error al exportar F-SIG-066: ' + (err.message || 'Error desconocido'));
+        } finally {
+            setIsExporting(false);
+        }
     };
 
     const renderTableForSubprogram = (
@@ -522,11 +569,12 @@ export default function TrainingSubprogramsSection({
                         {/* Botón Descargar Excel con Ejecutados Reales */}
                         <button
                             onClick={handleDownloadTemplate}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95"
-                            title="Descargar libro Excel oficial con cantidades programadas y ejecutadas del sistema"
+                            disabled={isExporting}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 disabled:opacity-60"
+                            title="Descargar libro Excel oficial F-SIG-066 con cantidades programadas y ejecutadas del sistema"
                         >
                             <Download className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Exportar F-SIG-066</span>
+                            <span>{isExporting ? 'Generando F-SIG-066...' : 'Exportar F-SIG-066'}</span>
                         </button>
 
                         {/* Botón Guardar en Nube */}
