@@ -1,5 +1,69 @@
 [
   {
+    "id": "36da8f75-c874-4a0c-a5cc-88047ba405e8",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 7 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T22:22:17.302Z"
+  },
+  {
+    "id": "2281e81c-41d8-44bd-8f80-1d029e6bcc94",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 6 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T22:20:01.227Z"
+  },
+  {
+    "id": "d32965b1-b7cc-4c03-9f59-02894fa757ba",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 5 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T22:19:12.779Z"
+  },
+  {
+    "id": "be3d10aa-de08-45a7-9fe0-21307ff177d2",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T22:18:20.571Z"
+  },
+  {
+    "id": "66a21955-2ac0-4e97-bcab-085c69f78167",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 3 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T22:17:22.799Z"
+  },
+  {
+    "id": "a6debe82-c09d-4301-877e-cce0ffdc9bab",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 2 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T20:43:51.385Z"
+  },
+  {
+    "id": "a73b0075-91a9-4d15-b752-6c477f743ac2",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 1 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T20:31:38.537Z"
+  },
+  {
+    "id": "66040794-2892-4200-971b-7816076c5d7d",
+    "user_name": "Usuario",
+    "action": "SINCRONIZACIÓN DESVÍOS: 1 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T20:06:16.034Z"
+  },
+  {
     "id": "276f118d-4a9a-46cc-b6da-45597d3bcd17",
     "user_name": "Jose Luis Cancino",
     "action": "ACTUALIZACIÓN SIMULACRO: Simulacro de multipeligro",

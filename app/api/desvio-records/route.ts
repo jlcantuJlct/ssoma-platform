@@ -37,9 +37,22 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         await ensureTable();
-        const { records, userName } = await req.json();
+        const body = await req.json();
+        const { records, userName, action, id } = body;
         const actingUser = userName || 'Usuario';
         const workspace = getRequestWorkspace(req);
+
+        if (action === 'delete' && id !== undefined && id !== null) {
+            const rid = String(id);
+            const numericId = !isNaN(Number(rid)) ? Number(rid) : 0;
+            const isValidPgInt = Number.isInteger(numericId) && numericId > 0 && numericId <= 2147483647;
+            if (isValidPgInt) {
+                await db.execute('DELETE FROM desvio_evidence_records WHERE record_id = ? OR id = ?', [rid, numericId]);
+            } else {
+                await db.execute('DELETE FROM desvio_evidence_records WHERE record_id = ?', [rid]);
+            }
+            return NextResponse.json({ success: true });
+        }
 
         if (!Array.isArray(records)) {
             return NextResponse.json({ success: false, error: 'Records must be an array' }, { status: 400 });
@@ -55,9 +68,12 @@ export async function POST(req: NextRequest) {
                 if (checkExist.length === 0) continue; 
             }
 
-            // Check if it already exists to avoid duplicates and prevent data loss
+            // Check if it already exists (avoid passing 64-bit Date.now() timestamp to 32-bit SERIAL id column in Postgres)
             const numericId = !isNaN(Number(rid)) ? Number(rid) : 0;
-            const existing = await db.fetchAll('SELECT id FROM desvio_evidence_records WHERE record_id = ? OR id = ?', [rid, numericId]);
+            const isValidPgInt = Number.isInteger(numericId) && numericId > 0 && numericId <= 2147483647;
+            const existing = isValidPgInt
+                ? await db.fetchAll('SELECT id FROM desvio_evidence_records WHERE record_id = ? OR id = ?', [rid, numericId])
+                : await db.fetchAll('SELECT id FROM desvio_evidence_records WHERE record_id = ?', [rid]);
             if (existing.length === 0) {
                 await db.execute(
                     `INSERT INTO desvio_evidence_records (record_id, date, responsible, category, description, location, images, workspace)
@@ -71,6 +87,21 @@ export async function POST(req: NextRequest) {
                         r.location || '',
                         JSON.stringify(r.images || []),
                         workspace
+                    ]
+                );
+            } else {
+                await db.execute(
+                    `UPDATE desvio_evidence_records
+                     SET date = ?, responsible = ?, category = ?, description = ?, location = ?, images = ?
+                     WHERE id = ?`,
+                    [
+                        r.date || '',
+                        r.responsible || '',
+                        r.category || '',
+                        r.description || '',
+                        r.location || '',
+                        JSON.stringify(r.images || []),
+                        existing[0].id
                     ]
                 );
             }

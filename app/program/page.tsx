@@ -45,10 +45,13 @@ import {
     Layers,
     TrendingUp,
     Sparkles,
-    Building2
+    Building2,
+    FileText
 } from 'lucide-react';
 import { useState, useEffect, Fragment, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import SearchableSelect from '@/components/SearchableSelect';
 import TrainingSubprogramsSection from '@/components/TrainingSubprogramsSection';
@@ -180,6 +183,98 @@ export default function ProgramPage() {
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewSheet, setPreviewSheet] = useState(0);
     const [selectedRecords, setSelectedRecords] = useState<{ activity: string, month: string, records: any[] } | null>(null);
+    const [recordPdfPreview, setRecordPdfPreview] = useState<{ url: string; downloadUrl: string; openUrl: string; title: string; isBlob?: boolean } | null>(null);
+
+    const closeRecordPdfPreview = () => {
+        if (recordPdfPreview?.isBlob && recordPdfPreview.url) {
+            window.URL.revokeObjectURL(recordPdfPreview.url);
+        }
+        setRecordPdfPreview(null);
+    };
+
+    const getPdfUrlsFromRaw = (raw: string) => {
+        let clean = String(raw || '').trim();
+        if (clean.startsWith('[') && clean.endsWith(']')) {
+            try {
+                const parsed = JSON.parse(clean);
+                if (Array.isArray(parsed) && parsed.length > 0) clean = String(parsed[0] || '').trim();
+            } catch {}
+        }
+        const sheetMatch = clean.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+        if (sheetMatch && sheetMatch[1]) {
+            const id = sheetMatch[1];
+            return {
+                previewUrl: `https://drive.google.com/file/d/${id}/preview`,
+                downloadUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=pdf&fitw=true`,
+                openUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=pdf&fitw=true`
+            };
+        }
+        const driveMatch = clean.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+            clean.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/) ||
+            clean.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+        if (driveMatch && driveMatch[1]) {
+            const id = driveMatch[1];
+            return {
+                previewUrl: `https://drive.google.com/file/d/${id}/preview`,
+                downloadUrl: `https://drive.google.com/uc?export=download&id=${id}`,
+                openUrl: `https://drive.google.com/file/d/${id}/view`
+            };
+        }
+        return {
+            previewUrl: clean,
+            downloadUrl: clean,
+            openUrl: clean
+        };
+    };
+
+    const openRecordInPdfViewer = (rec: any, rawUrl?: string) => {
+        const title = `${rec.inspectionType || rec.inspection_type || rec.activity || selectedRecords?.activity || 'Registro'} — ${rec.date || ''}`;
+        if (rawUrl && String(rawUrl).trim().length > 5 && !String(rawUrl).includes('Registrado en Formato Oficial')) {
+            const { previewUrl, downloadUrl, openUrl } = getPdfUrlsFromRaw(rawUrl);
+            if (recordPdfPreview?.isBlob && recordPdfPreview.url) {
+                window.URL.revokeObjectURL(recordPdfPreview.url);
+            }
+            setRecordPdfPreview({ url: previewUrl, downloadUrl, openUrl, title, isBlob: false });
+            return;
+        }
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, 210, 24, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(12);
+        doc.setFont('helvetica', 'bold');
+        doc.text('FICHA DE REGISTRO DE INSPECCIÓN / EVIDENCIA', 14, 11);
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Generado: ${new Date().toLocaleString('es-PE')}`, 14, 18);
+
+        const rows = [
+            ['Actividad / Tipo', rec.inspectionType || rec.inspection_type || rec.activity || selectedRecords?.activity || '-'],
+            ['Fecha', rec.date || '-'],
+            ['Responsable', rec.responsible || rec.responsable || '-'],
+            ['Área', rec.area || '-'],
+            ['Zona / Lugar', rec.zone || rec.zona || rec.location || '-'],
+            ['Estado', rec.status || '-'],
+            ['Observaciones / Descripción', rec.observations || rec.description || '-']
+        ];
+
+        autoTable(doc, {
+            head: [['Campo', 'Detalle']],
+            body: rows,
+            startY: 30,
+            theme: 'grid',
+            styles: { fontSize: 9.5, cellPadding: 3 },
+            headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+            columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55 } }
+        });
+
+        const blob = doc.output('blob');
+        if (recordPdfPreview?.isBlob && recordPdfPreview.url) {
+            window.URL.revokeObjectURL(recordPdfPreview.url);
+        }
+        const blobUrl = window.URL.createObjectURL(blob);
+        setRecordPdfPreview({ url: blobUrl, downloadUrl: blobUrl, openUrl: blobUrl, title, isBlob: true });
+    };
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [sendingObs, setSendingObs] = useState<number | null>(null); // Track which record index is being observed
     const [reconfigRecord, setReconfigRecord] = useState<{ index: number, category: string, subtype: string, tema?: string, area?: string, date?: string, temaAdicional?: boolean, nombreTemaAdicional?: string } | null>(null);
@@ -384,10 +479,19 @@ export default function ProgramPage() {
                 const petarData = await petarRes.json();
                 if (petarData.success) setPetarRecords(petarData.records);
 
-                // 8. Load Desvios from cloud
-                const detourRes = await fetch('/api/desvio-records?_t=' + Date.now(), { cache: 'no-store' });
+                // 8. Load Desvios (Control de Documentos de Gestión) from cloud
+                const detourRes = await fetch(`/api/desvio-records?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
                 const detourData = await detourRes.json();
-                if (detourData.success) setDetourRecords(detourData.records);
+                if (detourData.success && Array.isArray(detourData.records)) {
+                    const parsedDetours = detourData.records.map((r: any) => {
+                        let imgs = r.images;
+                        if (typeof imgs === 'string') {
+                            try { imgs = JSON.parse(imgs); } catch { imgs = imgs ? [imgs] : []; }
+                        }
+                        return { ...r, images: Array.isArray(imgs) ? imgs : [] };
+                    });
+                    setDetourRecords(parsedDetours);
+                }
 
                 // 9. Load Simulacros from cloud
                 const simRes = await fetch('/api/simulacro-records?_t=' + Date.now(), { cache: 'no-store' });
@@ -1350,22 +1454,30 @@ export default function ProgramPage() {
             const m = getMonthFromStr(det.date);
             if (m < 0 || m > 11 || !hasEvidence(det)) return;
 
+            const normText = (s: string) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+            const catRaw = normText(det.category || '');
             const catId = String(det.category || '').toUpperCase().trim();
             let mappedObjId: string | null = null;
-            let matchPredicate: ((descLow: string) => boolean) | null = null;
+            let matchPredicate: ((descNorm: string) => boolean) | null = null;
 
-            if (catId === 'PLAN_ANUAL') {
+            if (catId === 'PLAN_ANUAL' || catRaw.includes('passt') || catRaw.includes('plan anual')) {
                 mappedObjId = 'obj1';
-                matchPredicate = d => d.includes('plan sstma') || d.includes('programa anual') || d.includes('aprobaci');
-            } else if (catId === 'IPERC' || catId === 'MAPAS_RIESGO' || catId === 'PROCEDIMIENTOS') {
+                matchPredicate = d => d.includes('plan sstma') || d.includes('programa anual') || d.includes('passt') || d.includes('aprobacion');
+            } else if (
+                catId === 'IPERC' || catId === 'MAPAS_RIESGO' || catId === 'PROCEDIMIENTOS' ||
+                catRaw.includes('iperc') || catRaw.includes('mapa') || catRaw.includes('procedimiento') || catRaw.includes('pets')
+            ) {
                 mappedObjId = 'obj4';
-                matchPredicate = d => d.includes('iperc') || d.includes('mapas de riesgo') || d.includes('mapa de riesgo');
-            } else if (catId === 'PLAN_CONTINGENCIA') {
+                matchPredicate = d => d.includes('iperc') || d.includes('mapas de riesgo') || d.includes('mapa de riesgo') || d.includes('procedim') || d.includes('pets');
+            } else if (catId === 'PLAN_CONTINGENCIA' || catRaw.includes('contingencia') || catRaw.includes('emergencia')) {
                 mappedObjId = 'obj6';
-                matchPredicate = d => (d.includes('plan de preparaci') || d.includes('emergencia')) && !d.includes('simulacro');
-            } else if (catId === 'IIAS' || catId === 'CUADRO_RESUMEN_IMPACTOS' || catId === 'MATRIZ_ASPECTOS_AMBIENTALES') {
+                matchPredicate = d => (d.includes('plan de preparacion') || d.includes('contingencia') || d.includes('emergencia')) && !d.includes('simulacro');
+            } else if (
+                catId === 'IIAS' || catId === 'CUADRO_RESUMEN_IMPACTOS' || catId === 'MATRIZ_ASPECTOS_AMBIENTALES' ||
+                catRaw.includes('iias') || catRaw.includes('impacto') || catRaw.includes('aspecto')
+            ) {
                 mappedObjId = 'obj7';
-                matchPredicate = d => d.includes('aspectos') || d.includes('impactos') || d.includes('iaa');
+                matchPredicate = d => d.includes('aspecto') || d.includes('impacto') || d.includes('iaa') || d.includes('iias');
             }
 
             if (mappedObjId && targetObjId !== mappedObjId) return;
@@ -1373,7 +1485,7 @@ export default function ProgramPage() {
             for (const areaKey in grouped) {
                 let match: string | undefined;
                 if (matchPredicate) {
-                    match = Object.keys(grouped[areaKey]).find(desc => matchPredicate!(desc.toLowerCase()));
+                    match = Object.keys(grouped[areaKey]).find(desc => matchPredicate!(normText(desc)));
                 }
                 if (!match && !mappedObjId) {
                     match = findMatch(areaKey, det.category || 'Documento de Gestión') || undefined;
@@ -2339,6 +2451,16 @@ export default function ProgramPage() {
                                                 Cargar Excel
                                             </label>
                                         </div>
+                                        {selectedObjId === 'obj3' && (
+                                            <button
+                                                onClick={() => window.dispatchEvent(new CustomEvent('open-inspections-pdf'))}
+                                                className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-4 py-2.5 rounded-xl font-bold text-xs border border-red-400/30 transition-all active:scale-95 shadow-lg shadow-red-950/30"
+                                                title="Ver y descargar el programa de inspecciones en PDF"
+                                            >
+                                                <FileText size={16} />
+                                                Ver PDF
+                                            </button>
+                                        )}
                                         {/* Botón Formatos */}
                                         <button
                                             onClick={() => setShowFormatos(v => !v)}
@@ -3855,19 +3977,42 @@ export default function ProgramPage() {
                                                          (rec.file_type && String(rec.file_type).toLowerCase().includes('pdf') ? (rec.fileUrl || rec.file_url) : '');
                                             
                                             if (pdfUrl) {
+                                                const { downloadUrl } = getPdfUrlsFromRaw(pdfUrl);
                                                 return (
-                                                    <a 
-                                                        href={pdfUrl} 
-                                                        target="_blank" 
-                                                        rel="noopener noreferrer"
-                                                        className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-emerald-400 rounded-lg text-[10px] font-bold border border-emerald-500/20 transition-all"
-                                                    >
-                                                        <ExternalLink size={12} />
-                                                        VER PDF
-                                                    </a>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openRecordInPdfViewer(rec, pdfUrl)}
+                                                            className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-emerald-400 rounded-lg text-[10px] font-bold border border-emerald-500/20 transition-all"
+                                                            title="Ver archivo en visor PDF"
+                                                        >
+                                                            <FileText size={12} />
+                                                            VER PDF
+                                                        </button>
+                                                        <a
+                                                            href={downloadUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            download
+                                                            className="flex items-center justify-center p-1.5 bg-slate-900 hover:bg-slate-800 text-orange-400 rounded-lg border border-orange-500/20 transition-all"
+                                                            title="Descargar / Abrir en PDF"
+                                                        >
+                                                            <Download size={12} />
+                                                        </a>
+                                                    </div>
                                                 );
                                             }
-                                            return null;
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openRecordInPdfViewer(rec)}
+                                                    className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-lg text-[10px] font-bold border border-amber-500/20 transition-all"
+                                                    title="Ver ficha del registro en PDF"
+                                                >
+                                                    <FileText size={12} />
+                                                    VER PDF
+                                                </button>
+                                            );
                                         })()}
 
                                         {/* BOTÓN IMÁGENES / EVIDENCIA GENERAL */}
@@ -4387,6 +4532,58 @@ export default function ProgramPage() {
                         
                         <div className="p-4 bg-slate-950 text-center border-t border-slate-800">
                             <p className="text-[10px] text-slate-500">Se muestran {selectedRecords.records.length} registros encontrados para este mes.</p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Inline PDF Viewer Modal for Traceability Records */}
+            {recordPdfPreview && (
+                <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 md:p-6 bg-slate-950/90 backdrop-blur-md">
+                    <div className="relative w-full max-w-6xl h-[90vh] flex flex-col bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+                        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
+                                <h3 className="text-sm font-bold text-white truncate">
+                                    {recordPdfPreview.title}
+                                </h3>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                    href={recordPdfPreview.openUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition-colors"
+                                >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    Abrir PDF
+                                </a>
+                                <a
+                                    href={recordPdfPreview.downloadUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-colors"
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Descargar PDF
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={closeRecordPdfPreview}
+                                    className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition-colors"
+                                    title="Cerrar"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex-1 bg-slate-950 p-2">
+                            <iframe
+                                src={recordPdfPreview.url}
+                                className="w-full h-full rounded-xl border border-slate-800 bg-white"
+                                title="Visor PDF de Registro"
+                            />
                         </div>
                     </div>
                 </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
     ClipboardCheck,
     Upload,
@@ -16,9 +16,14 @@ import {
     BarChart3,
     Layers,
     FileSpreadsheet,
-    Eye
+    Eye,
+    FileText,
+    X,
+    ExternalLink
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
     InspectionSubprogram,
     InspectionSubprogramItem,
@@ -63,6 +68,8 @@ export default function InspectionsSubprogramsSection({
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
+    const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+    const [pdfFilename, setPdfFilename] = useState<string>('F-SIG-067_Inspecciones.pdf');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const progSeguridad = subprograms?.subprog_insp_seguridad || DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD;
@@ -254,6 +261,196 @@ export default function InspectionsSubprogramsSection({
             setIsExporting(false);
         }
     };
+
+    const closePdfPreview = () => {
+        if (pdfPreviewUrl) {
+            window.URL.revokeObjectURL(pdfPreviewUrl);
+        }
+        setPdfPreviewUrl(null);
+    };
+
+    const handleViewPDF = () => {
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        const today = new Date().toLocaleDateString('es-PE');
+
+        const tabMeta: Record<string, { title: string; prog?: InspectionSubprogram; key?: string; file: string }> = {
+            seguridad: {
+                title: 'Inspecciones de Seguridad',
+                prog: progSeguridad,
+                key: 'subprog_insp_seguridad',
+                file: 'F-SIG-067_Inspecciones_Seguridad.pdf'
+            },
+            ma: {
+                title: 'Inspecciones de Medio Ambiente',
+                prog: progMA,
+                key: 'subprog_insp_ma',
+                file: 'F-SIG-067_Inspecciones_Medio_Ambiente.pdf'
+            },
+            salud: {
+                title: 'Inspecciones de Salud Ocupacional',
+                prog: progSalud,
+                key: 'subprog_insp_salud',
+                file: 'F-SIG-067_Inspecciones_Salud.pdf'
+            },
+            scsst: {
+                title: 'Inspecciones del Subcomité SCSST',
+                prog: progSCSST,
+                key: 'subprog_insp_scsst',
+                file: 'F-SIG-067_Inspecciones_SCSST.pdf'
+            },
+            resumen: {
+                title: 'Resumen Consolidado de Inspecciones',
+                file: 'F-SIG-067_Resumen_Inspecciones.pdf'
+            }
+        };
+
+        const current = tabMeta[activeTab] || tabMeta.seguridad;
+
+        // Header banner
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, 297, 22, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(12);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`PROGRAMA ANUAL DE INSPECCIONES OPERACIONALES — ${current.title.toUpperCase()}`, 10, 10);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        const subtitle = current.prog
+            ? `Código: ${current.prog.code || 'F-SIG-067'}  |  Versión: ${current.prog.version || '01'}  |  Área: ${current.prog.areaName || '-'}  |  Sede: ${current.prog.sede || '-'}  |  Generado: ${today}`
+            : `Código: F-SIG-067  |  Matriz Consolidada (Objetivo 3)  |  Generado: ${today}`;
+        doc.text(subtitle, 10, 17);
+
+        if (activeTab === 'resumen') {
+            const head = [['Subprograma', ...MONTHS, 'TOTAL']];
+            const body = [
+                ['Seguridad - Prog. (P)', ...totalsSeg.totalsP, totalsSeg.sumP],
+                ['Seguridad - Ejec. (E)', ...totalsSeg.totalsE, totalsSeg.sumE],
+                ['Medio Ambiente - Prog. (P)', ...totalsMA.totalsP, totalsMA.sumP],
+                ['Medio Ambiente - Ejec. (E)', ...totalsMA.totalsE, totalsMA.sumE],
+                ['Salud Ocupacional - Prog. (P)', ...totalsSalud.totalsP, totalsSalud.sumP],
+                ['Salud Ocupacional - Ejec. (E)', ...totalsSalud.totalsE, totalsSalud.sumE],
+                ['Subcomité SCSST - Prog. (P)', ...totalsSCSST.totalsP, totalsSCSST.sumP],
+                ['Subcomité SCSST - Ejec. (E)', ...totalsSCSST.totalsE, totalsSCSST.sumE],
+                ['TOTAL PROGRAMADO (P)', ...combinedTotalsP, combinedSumP],
+                ['TOTAL EJECUTADO (E)', ...combinedTotalsE, combinedSumE],
+                [
+                    '% CUMPLIMIENTO',
+                    ...MONTHS.map((_, mIdx) => {
+                        const p = combinedTotalsP[mIdx];
+                        const e = combinedTotalsE[mIdx];
+                        return p > 0 ? `${Math.min(100, Math.round((e / p) * 100))}%` : '-';
+                    }),
+                    combinedSumP > 0 ? `${Math.min(100, Math.round((combinedSumE / combinedSumP) * 100))}%` : '0%'
+                ]
+            ];
+
+            autoTable(doc, {
+                head,
+                body,
+                startY: 26,
+                theme: 'grid',
+                styles: { fontSize: 7.5, halign: 'center', cellPadding: 2 },
+                headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+                columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 55 } },
+                margin: { left: 8, right: 8 }
+            });
+        } else if (current.prog && current.key) {
+            const prog = current.prog;
+            const subprogKey = current.key;
+            const filtered = (prog.items || []).filter(it =>
+                (it.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (it.formCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (it.responsable || '').toLowerCase().includes(searchTerm.toLowerCase())
+            );
+            const totals = getSubprogramMonthlyTotals(prog, subprogKey);
+
+            const head = [
+                [
+                    { content: '#', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+                    { content: 'Inspección Operacional', rowSpan: 2, styles: { valign: 'middle' } },
+                    { content: 'Código / Formato', rowSpan: 2, styles: { valign: 'middle' } },
+                    { content: 'Responsable', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+                    ...MONTHS.map(m => ({ content: m, colSpan: 2, styles: { halign: 'center' } })),
+                    { content: 'TOTAL', colSpan: 3, styles: { halign: 'center' } }
+                ],
+                [
+                    ...MONTHS.flatMap(() => ['P', 'E']),
+                    'P', 'E', '%'
+                ]
+            ] as any;
+
+            const body = filtered.map(it => {
+                const programmedList = Array.isArray(it.programmed) ? it.programmed : [];
+                const totP = programmedList.reduce((a, b) => a + (Number(b) || 0), 0);
+                let totE = 0;
+                const monthCells: (string | number)[] = [];
+                for (let m = 0; m < 12; m++) {
+                    const pVal = programmedList[m] || 0;
+                    const { count } = getItemExecutionData(it, m, subprogKey);
+                    totE += count;
+                    monthCells.push(pVal > 0 ? pVal : '-');
+                    monthCells.push(count > 0 ? count : '-');
+                }
+                const pct = totP > 0 ? Math.min(100, Math.round((totE / totP) * 100)) : 0;
+                return [
+                    it.item,
+                    it.title || '',
+                    it.formCode || '-',
+                    it.responsable || '-',
+                    ...monthCells,
+                    totP,
+                    totE,
+                    `${pct}%`
+                ];
+            });
+
+            const foot = [
+                [
+                    '',
+                    'TOTALES DEL SUBPROGRAMA',
+                    '',
+                    '',
+                    ...MONTHS.flatMap((_, mIdx) => [totals.totalsP[mIdx], totals.totalsE[mIdx]]),
+                    totals.sumP,
+                    totals.sumE,
+                    totals.sumP > 0 ? `${Math.min(100, Math.round((totals.sumE / totals.sumP) * 100))}%` : '0%'
+                ]
+            ];
+
+            autoTable(doc, {
+                head,
+                body,
+                foot,
+                startY: 26,
+                theme: 'grid',
+                styles: { fontSize: 6, halign: 'center', valign: 'middle', cellPadding: 1.2 },
+                headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+                footStyles: { fillColor: [15, 23, 42], textColor: [52, 211, 153], fontStyle: 'bold' },
+                columnStyles: {
+                    0: { cellWidth: 7 },
+                    1: { halign: 'left', cellWidth: 50 },
+                    2: { halign: 'left', cellWidth: 34 },
+                    3: { cellWidth: 20 }
+                },
+                margin: { left: 6, right: 6 }
+            });
+        }
+
+        const blob = doc.output('blob');
+        if (pdfPreviewUrl) window.URL.revokeObjectURL(pdfPreviewUrl);
+        const url = window.URL.createObjectURL(blob);
+        setPdfFilename(current.file);
+        setPdfPreviewUrl(url);
+    };
+
+    const handleViewPDFRef = useRef(handleViewPDF);
+    handleViewPDFRef.current = handleViewPDF;
+
+    useEffect(() => {
+        const onOpenPdf = () => handleViewPDFRef.current();
+        window.addEventListener('open-inspections-pdf', onOpenPdf);
+        return () => window.removeEventListener('open-inspections-pdf', onOpenPdf);
+    }, []);
 
     const renderTableForSubprogram = (
         prog: InspectionSubprogram,
@@ -560,6 +757,16 @@ export default function InspectionsSubprogramsSection({
                             <span>{isExporting ? 'Generando F-SIG-067...' : 'Exportar F-SIG-067'}</span>
                         </button>
 
+                        {/* Botón Ver en PDF */}
+                        <button
+                            onClick={handleViewPDF}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95"
+                            title="Visualizar y descargar el programa de inspecciones en formato PDF"
+                        >
+                            <FileText className="w-3.5 h-3.5 text-red-400" />
+                            <span>Ver PDF</span>
+                        </button>
+
                         {/* Botón Guardar en Nube */}
                         <button
                             onClick={handleSave}
@@ -806,6 +1013,55 @@ export default function InspectionsSubprogramsSection({
                                     </tr>
                                 </tfoot>
                             </table>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Visor PDF */}
+            {pdfPreviewUrl && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 md:p-6 bg-slate-950/90 backdrop-blur-md">
+                    <div className="relative w-full max-w-6xl h-[90vh] flex flex-col bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+                        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900">
+                            <div className="flex items-center gap-2.5">
+                                <FileText className="w-5 h-5 text-red-400" />
+                                <h3 className="text-sm font-bold text-white uppercase tracking-wide">
+                                    Vista Previa PDF — {pdfFilename}
+                                </h3>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <a
+                                    href={pdfPreviewUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition-colors"
+                                >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    Abrir en pestaña
+                                </a>
+                                <a
+                                    href={pdfPreviewUrl}
+                                    download={pdfFilename}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-lg transition-colors"
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Descargar PDF
+                                </a>
+                                <button
+                                    onClick={closePdfPreview}
+                                    className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition-colors"
+                                    title="Cerrar"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex-1 bg-slate-950 p-2">
+                            <iframe
+                                src={pdfPreviewUrl}
+                                className="w-full h-full rounded-xl border border-slate-800 bg-white"
+                                title="Vista Previa PDF de Inspecciones"
+                            />
                         </div>
                     </div>
                 </div>
