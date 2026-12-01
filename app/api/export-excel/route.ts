@@ -2101,19 +2101,57 @@ export async function POST(req: Request) {
           if (fs.existsSync(templatePath)) {
               worksheet.getCell("A1").value = "";
               try {
-                  const logoPath = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+                  const pngLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.png");
+                  const jpgLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+                  const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
                   if (fs.existsSync(logoPath)) {
-                      const logoId = workbook.addImage({ buffer: fs.readFileSync(logoPath), extension: "jpeg" });
+                      const logoBuf = fs.readFileSync(logoPath);
+                      const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? "png" : "jpeg";
+                      const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
                       worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
                   }
               } catch(e) {}
               
-              if (isAlmacen || isTalleres) {
-                  worksheet.getCell("C4").value = meta.proyecto || ""; worksheet.getCell("E5").value = meta.area || ""; worksheet.getCell("K5").value = meta.fecha || ""; worksheet.getCell("D6").value = meta.inspector || ""; worksheet.getCell("D8").value = meta.responsable || "";
-              } else if (isInstalacionesElectricas) {
-                  worksheet.getCell("C4").value = meta.proyecto || ""; worksheet.getCell("E5").value = meta.area || ""; worksheet.getCell("K5").value = meta.fecha || ""; worksheet.getCell("D6").value = meta.inspector || ""; worksheet.getCell("D8").value = meta.responsable || "";
-              
-                } else if (isBotiquin || isEstacionEmergencia) {
+              if (isAlmacen || isTalleres || isInstalacionesElectricas) {
+                  worksheet.getCell("C4").value = meta.proyecto || "";
+                  worksheet.getCell("E5").value = meta.area || "";
+                  worksheet.getCell("K5").value = meta.fecha || "";
+                  worksheet.getCell("D6").value = meta.inspector || "";
+                  worksheet.getCell("D7").value = meta.cargo || data.cargo || "";
+                  worksheet.getCell("D8").value = meta.responsable || "";
+
+                  const tipoInsp = String(meta.tipoInspeccion || data.tipoInspeccion || "Planificada").trim().toLowerCase();
+                  if (tipoInsp.includes("no planificada") || tipoInsp.includes("no planeada")) {
+                      worksheet.getCell("A10").value = "";
+                      worksheet.getCell("A11").value = "X";
+                      worksheet.getCell("A11").alignment = { horizontal: "center", vertical: "middle" };
+                      worksheet.getCell("A11").font = { name: "Arial", size: 11, bold: true, color: { argb: "FF000000" } };
+                  } else if (tipoInsp.includes("otro")) {
+                      worksheet.getCell("A10").value = "";
+                      worksheet.getCell("A11").value = "";
+                      worksheet.getCell("A12").value = "X";
+                      worksheet.getCell("A12").alignment = { horizontal: "center", vertical: "middle" };
+                      worksheet.getCell("A12").font = { name: "Arial", size: 11, bold: true, color: { argb: "FF000000" } };
+                  } else {
+                      worksheet.getCell("A10").value = "X";
+                      worksheet.getCell("A10").alignment = { horizontal: "center", vertical: "middle" };
+                      worksheet.getCell("A10").font = { name: "Arial", size: 11, bold: true, color: { argb: "FF000000" } };
+                      worksheet.getCell("A11").value = "";
+                  }
+
+                  if (firmas.inspectorFirma && typeof firmas.inspectorFirma === 'string' && firmas.inspectorFirma.includes('data:image')) {
+                      try {
+                          const imgId = workbook.addImage({ base64: firmas.inspectorFirma.replace(/^data:image\/\w+;base64,/, ""), extension: 'png' });
+                          worksheet.addImage(imgId, { tl: { col: 10, row: 6 }, ext: { width: 120, height: 38 } });
+                      } catch(e) {}
+                  }
+                  if (firmas.responsableFirma && typeof firmas.responsableFirma === 'string' && firmas.responsableFirma.includes('data:image')) {
+                      try {
+                          const imgId = workbook.addImage({ base64: firmas.responsableFirma.replace(/^data:image\/\w+;base64,/, ""), extension: 'png' });
+                          worksheet.addImage(imgId, { tl: { col: 10, row: 7 }, ext: { width: 120, height: 38 } });
+                      } catch(e) {}
+                  }
+              } else if (isBotiquin || isEstacionEmergencia) {
                     worksheet.getCell("C4").value = meta.proyecto || "";
                     worksheet.getCell("C5").value = meta.fecha || "";
                     worksheet.getCell("I5").value = meta.hora || "";
