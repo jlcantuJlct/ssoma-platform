@@ -18,7 +18,8 @@ import {
     X,
     Filter,
     RotateCcw,
-    Eye
+    Eye,
+    Download
 } from "lucide-react";
 import SearchableSelect from "@/components/SearchableSelect";
 import { generateFilename, getInitials, sanitizeRecords, sanitizeValue, canDeleteRecord} from "@/lib/utils";
@@ -33,7 +34,13 @@ type SimulacroRecord = {
     fileUrl: string;
 };
 
-// REMOVED STATIC TYPES - Now fetched from Annual Program SEG 05
+const DEFAULT_DRILL_TYPES = [
+    "Simulacro de multipeligro",
+    "Simulacro de incendio",
+    "Simulacro de derrame",
+    "Simulacro de robo",
+    "Simulacro de accidente vehicular"
+];
 
 
 export default function SimulacroPage() {
@@ -61,7 +68,7 @@ export default function SimulacroPage() {
     const [filterResponsible, setFilterResponsible] = useState("");
     const [filterLocation, setFilterLocation] = useState("");
 
-    const [drillTypes, setDrillTypes] = useState<string[]>([]);
+    const [drillTypes, setDrillTypes] = useState<string[]>(DEFAULT_DRILL_TYPES);
     const [previewFile, setPreviewFile] = useState<string | null>(null);
 
     const getDriveViewerUrl = (url: string) => {
@@ -79,20 +86,24 @@ export default function SimulacroPage() {
             try {
                 const res = await fetch('/api/annual-program');
                 const data = await res.json();
-                if (data.success && data.programData['obj10']) {
-                    const items = data.programData['obj10'] as any[];
-                    const uniqueTypes = Array.from(new Set(items.map(i => i.description))).filter(Boolean);
-                    if (uniqueTypes.length > 0) {
-                        setDrillTypes(uniqueTypes);
-                        if (!form.drillType) setForm(prev => ({ ...prev, drillType: uniqueTypes[0] }));
-                    }
-                    else {
-                        // Fallback defaults if program is empty
-                        setDrillTypes(["Sismo", "Incendio", "Primeros Auxilios", "Derrame de Materiales Peligrosos", "Evacuación"]);
+                const items = Array.isArray(data?.programData?.['obj10']) ? data.programData['obj10'] : [];
+                const programTypes = items
+                    .map((i: any) => (typeof i?.description === 'string' ? i.description.trim() : ''))
+                    .filter(Boolean);
+
+                const merged: string[] = [];
+                const seen = new Set<string>();
+                for (const t of [...programTypes, ...DEFAULT_DRILL_TYPES]) {
+                    const key = t.toLowerCase();
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        merged.push(t);
                     }
                 }
+                setDrillTypes(merged.length > 0 ? merged : DEFAULT_DRILL_TYPES);
             } catch (e) {
                 console.error("Error fetching annual program types for Simulacros:", e);
+                setDrillTypes(DEFAULT_DRILL_TYPES);
             }
         };
         loadTypes();
@@ -582,9 +593,25 @@ export default function SimulacroPage() {
                                                     <td className="py-4 text-slate-400 text-xs">{record.location}</td>
                                                     <td className="py-4 text-center">
                                                         {record.fileUrl && (
-                                                            <button onClick={() => setPreviewFile(record.fileUrl!)} className="inline-flex p-2 bg-slate-800 rounded-lg text-teal-400 hover:bg-teal-500/20 transition-colors">
-                                                                <Eye size={16} />
-                                                            </button>
+                                                            <div className="inline-flex items-center justify-center gap-1.5">
+                                                                <button
+                                                                    onClick={() => setPreviewFile(record.fileUrl!)}
+                                                                    className="inline-flex p-2 bg-slate-800 rounded-lg text-teal-400 hover:bg-teal-500/20 transition-colors"
+                                                                    title="Vista previa"
+                                                                >
+                                                                    <Eye size={16} />
+                                                                </button>
+                                                                <a
+                                                                    href={record.fileUrl}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    download
+                                                                    className="inline-flex p-2 bg-slate-800 rounded-lg text-orange-400 hover:bg-orange-500/20 transition-colors"
+                                                                    title="Ver / Descargar archivo adjunto"
+                                                                >
+                                                                    <FileText size={16} />
+                                                                </a>
+                                                            </div>
                                                         )}
                                                     </td>
                                                     <td className="py-4 text-right pr-4">
@@ -619,9 +646,20 @@ export default function SimulacroPage() {
                             <h3 className="text-xl font-black text-white flex items-center gap-3 italic">
                                 <Siren className="text-orange-500" /> VISUALIZACIÓN DE EVIDENCIA
                             </h3>
-                            <button onClick={() => setPreviewFile(null)} className="p-3 bg-slate-800 hover:bg-slate-700 text-white rounded-2xl transition-all active:scale-95">
-                                <X size={24} />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <a
+                                    href={previewFile}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold uppercase tracking-wider rounded-2xl transition-all active:scale-95"
+                                >
+                                    <Download size={16} /> Abrir / Descargar
+                                </a>
+                                <button onClick={() => setPreviewFile(null)} className="p-3 bg-slate-800 hover:bg-slate-700 text-white rounded-2xl transition-all active:scale-95">
+                                    <X size={24} />
+                                </button>
+                            </div>
                         </div>
                         <div className="flex-1 bg-slate-950 p-2">
                             <iframe 

@@ -340,7 +340,7 @@ export default function TalleresCustomForm({ SignaturePad }: { SignaturePad: any
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = `Inspeccion_Almacen_${meta.fecha}_${Date.now()}.xlsx`;
+                    a.download = `Inspeccion_Talleres_${meta.fecha}_${Date.now()}.xlsx`;
                     document.body.appendChild(a);
                     a.click();
                         window.URL.revokeObjectURL(url);
@@ -358,11 +358,11 @@ export default function TalleresCustomForm({ SignaturePad }: { SignaturePad: any
                             data: {
                                 date: meta.fecha,
                                 responsible: meta.responsable || firmas.responsableNombre || "Responsable",
-                                inspectionType: 'Almacenes',
+                                inspectionType: 'Inspección de taller de soldadura/ mecanico F-SIG-079 Inspección de Talleres V02',
                                 area: meta.proyecto,
                                 zone: meta.area || 'Inspección Digital',
                                 status: badItemsList.length > 0 ? 'Abierto' : 'Cerrado',
-                                observations: observaciones || 'Generado desde formulario blindado de Almacenes.',
+                                observations: observaciones || 'Generado desde formulario blindado de Talleres.',
                                 evidencePdf: data.driveUrl || '',
                                 evidenceImgs: []
                             }

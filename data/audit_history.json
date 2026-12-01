@@ -1,5 +1,21 @@
 [
   {
+    "id": "276f118d-4a9a-46cc-b6da-45597d3bcd17",
+    "user_name": "Jose Luis Cancino",
+    "action": "ACTUALIZACIÓN SIMULACRO: Simulacro de multipeligro",
+    "module": "Simulacros",
+    "details": "ID: 3",
+    "timestamp": "2026-12-01T18:16:11.452Z"
+  },
+  {
+    "id": "2e76806f-e3b4-4ef1-9323-683ee02db97c",
+    "user_name": "Jose Luis Cancino",
+    "action": "NUEVO SIMULACRO: Simulacro de multipeligro",
+    "module": "Simulacros",
+    "details": "Lugar: PAD Chinchaysullo",
+    "timestamp": "2026-12-01T17:56:32.499Z"
+  },
+  {
     "id": "7255e5a0-5585-4322-a548-4b37ba47c7b0",
     "user_name": "Jose Luis Cancino",
     "action": "ACTUALIZACIÓN INSPECCIÓN: Extintores",
