@@ -446,9 +446,13 @@ export async function POST(req: Request) {
         // Reinsertar logo
         worksheet.getCell("A1").value = "";
         try {
-          const logoPath = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+          const pngLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.png");
+          const jpgLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+          const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
           if (fs.existsSync(logoPath)) {
-            const logoId = workbook.addImage({ buffer: fs.readFileSync(logoPath), extension: "jpeg" });
+            const logoBuf = fs.readFileSync(logoPath);
+            const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? "png" : "jpeg";
+            const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
             worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
           }
         } catch (e) {}
@@ -720,9 +724,13 @@ export async function POST(req: Request) {
 
         // Reinsertar logo oficial si existe
         try {
-          const logoPath = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+          const pngLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.png");
+          const jpgLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+          const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
           if (fs.existsSync(logoPath)) {
-            const logoId = workbook.addImage({ buffer: fs.readFileSync(logoPath), extension: "jpeg" });
+            const logoBuf = fs.readFileSync(logoPath);
+            const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? "png" : "jpeg";
+            const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
             worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
           }
         } catch (e) {}
@@ -1058,9 +1066,13 @@ export async function POST(req: Request) {
       if (fs.existsSync(templatePath)) {
         worksheet.getCell('A1').value = '';
         try {
-          const logoPath = path.join(process.cwd(), 'public', 'templates', 'digital', 'official_casa_logo.jpg');
+          const pngLogo = path.join(process.cwd(), 'public', 'templates', 'digital', 'official_casa_logo.png');
+          const jpgLogo = path.join(process.cwd(), 'public', 'templates', 'digital', 'official_casa_logo.jpg');
+          const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
           if (fs.existsSync(logoPath)) {
-            const logoId = workbook.addImage({ buffer: fs.readFileSync(logoPath), extension: 'jpeg' });
+            const logoBuf = fs.readFileSync(logoPath);
+            const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? 'png' : 'jpeg';
+            const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
             worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
           }
         } catch(e) {}
@@ -1395,13 +1407,16 @@ export async function POST(req: Request) {
       if (fs.existsSync(templatePath)) {
           // Agregar logo en la esquina superior izquierda
           try {
-              const path = require('path');
-              const logoPath = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+              const pngLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.png");
+              const jpgLogo = path.join(process.cwd(), "public", "templates", "digital", "official_casa_logo.jpg");
+              const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
               if (fs.existsSync(logoPath)) {
                   worksheet.getCell("A1").value = "";
                   worksheet.getCell("A2").value = "";
                   worksheet.getCell("A3").value = "";
-                  const logoId = workbook.addImage({ buffer: fs.readFileSync(logoPath), extension: "jpeg" });
+                  const logoBuf = fs.readFileSync(logoPath);
+                  const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? "png" : "jpeg";
+                  const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
                   worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
               }
           } catch(e) {}

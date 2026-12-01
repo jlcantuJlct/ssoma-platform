@@ -294,6 +294,49 @@ export default function CocinaComedorCustomForm({ SignaturePad }: { SignaturePad
             return;
         }
 
+        if (isEmailing && customEmailData && cachedDriveUrl) {
+            setIsSaving(true);
+            try {
+                const driveLink = cachedDriveUrl;
+                let bodyWithLink = customEmailData.message.includes('[📎')
+                    ? customEmailData.message.replace('[📎 El enlace al reporte en Drive se generará y adjuntará automáticamente aquí]', '📎 Enlace al reporte en Drive:\n' + driveLink)
+                    : (driveLink ? customEmailData.message + '\n\n📎 Enlace al reporte en Drive:\n' + driveLink : customEmailData.message);
+                if (cachedLevantamientoLink) {
+                    bodyWithLink += '\n\n✅ Enlace de Levantamiento de Observaciones:\n' + cachedLevantamientoLink;
+                }
+                let htmlBody = bodyWithLink.replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" style="color:#1a73e8;font-weight:bold;">📄 Ver / Descargar Reporte</a>');
+                if (cachedLevantamientoLink) {
+                    htmlBody += '<br><br><p style="text-align:center;background:#f0fdf4;padding:16px;border-radius:12px;border:1px solid #bbf7d0;"><a href="' + cachedLevantamientoLink + '" style="background:#059669;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;font-size:16px;">✅ Ingresar para Levantar Observaciones</a></p>';
+                }
+                const emailRes = await fetch('/api/send-email', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        to: customEmailData.to,
+                        cc: customEmailData.cc,
+                        subject: customEmailData.subject,
+                        text: bodyWithLink,
+                        html: htmlBody,
+                        fromEmail: customEmailData.fromEmail,
+                        fromName: customEmailData.fromName
+                    })
+                });
+                if (!emailRes.ok) {
+                    const errData = await emailRes.json().catch(() => ({}));
+                    throw new Error(errData.error || 'Error enviando correo');
+                }
+                alert('✅ Correo enviado correctamente.');
+                window.location.href = '/inspections?openDigital=true';
+                return { driveUrl: cachedDriveUrl, levantamientoLink: cachedLevantamientoLink };
+            } catch (e: any) {
+                console.error(e);
+                alert('Hubo un error al enviar el correo => ' + (e.message || 'Desconocido'));
+            } finally {
+                setIsSaving(false);
+            }
+            return;
+        }
+
         setIsSaving(true);
         try {
             const res = await fetch('/api/export-excel', {
