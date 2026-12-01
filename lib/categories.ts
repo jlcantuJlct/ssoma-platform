@@ -44,16 +44,21 @@ export type DetourCategory = {
     id: string;
     label: string;
     hint: string;
+    area: 'SEGURIDAD' | 'MEDIO AMBIENTE';
 };
 
-// --- DOCUMENTOS DE GESTIÓN CATEGORIES (Reemplaza Desvíos) ---
+// --- DOCUMENTOS DE GESTIÓN CATEGORIES (Separados por Seguridad y Medio Ambiente) ---
 export const DETOUR_CATEGORIES: DetourCategory[] = [
-    { id: "PLAN_ANUAL", label: "Plan Anual de Seguridad y Salud (PASST)", hint: "Plan Anual de SSTMA y programa anual vigente." },
-    { id: "PLAN_CONTINGENCIA", label: "Plan de Contingencia y Emergencias", hint: "Plan de preparación y respuesta ante emergencias." },
-    { id: "IPERC", label: "IPERC (Línea Base / Continuo)", hint: "Matriz de Identificación de Peligros, Evaluación de Riesgos y Controles." },
-    { id: "IIAS", label: "IIAS (Impactos Ambientales)", hint: "Matriz de Identificación y Evaluación de Aspectos e Impactos Ambientales." },
-    { id: "PROCEDIMIENTOS", label: "Procedimientos (PETS / Estándares)", hint: "Procedimientos Escritos de Trabajo Seguro y estándares operacionales." },
-    { id: "MAPAS_RIESGO", label: "Mapas de Riesgo y Evacuación", hint: "Planos de mapas de riesgo, rutas de evacuación y puntos de reunión." }
+    // SEGURIDAD
+    { id: "PLAN_ANUAL", area: "SEGURIDAD", label: "Plan Anual de Seguridad y Salud (PASST)", hint: "Plan Anual de SSTMA y programa anual vigente." },
+    { id: "PLAN_CONTINGENCIA", area: "SEGURIDAD", label: "Plan de Contingencia y Emergencias", hint: "Plan de preparación y respuesta ante emergencias." },
+    { id: "IPERC", area: "SEGURIDAD", label: "IPERC (Línea Base / Continuo)", hint: "Matriz de Identificación de Peligros, Evaluación de Riesgos y Controles." },
+    { id: "PROCEDIMIENTOS", area: "SEGURIDAD", label: "Procedimientos (PETS / Estándares)", hint: "Procedimientos Escritos de Trabajo Seguro y estándares operacionales." },
+    { id: "MAPAS_RIESGO", area: "SEGURIDAD", label: "Mapas de Riesgo y Evacuación", hint: "Planos de mapas de riesgo, rutas de evacuación y puntos de reunión." },
+    // MEDIO AMBIENTE
+    { id: "IIAS", area: "MEDIO AMBIENTE", label: "IIAS (Impactos Ambientales)", hint: "Identificación y Evaluación de Aspectos e Impactos Ambientales (IIAS)." },
+    { id: "CUADRO_RESUMEN_IMPACTOS", area: "MEDIO AMBIENTE", label: "Cuadro de Resumen de Impactos", hint: "Cuadro consolidado de resumen de impactos ambientales del proyecto." },
+    { id: "MATRIZ_ASPECTOS_AMBIENTALES", area: "MEDIO AMBIENTE", label: "Matriz de Aspectos Ambientales", hint: "Matriz oficial de aspectos e impactos ambientales (IAA) actualizada." }
 ];
 
 // --- PMA CATEGORIES (Based on Monthly Report Guide Text) ---

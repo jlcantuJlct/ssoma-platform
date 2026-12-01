@@ -193,9 +193,15 @@ export async function POST(req: NextRequest) {
                 });
             }
 
-            // 6. Limpiar todas las filas desde startRow hacia abajo
-            if (ws.rowCount >= startRow) {
-                ws.spliceRows(startRow, ws.rowCount - startRow + 1);
+            // 6. Limpiar contenido y estilos previos desde startRow hacia abajo (sin usar insertRow para evitar filas duplicadas al final)
+            const origRowCount = Math.max(ws.rowCount, ws.actualRowCount || 0);
+            for (let r = startRow; r <= origRowCount; r++) {
+                const row = ws.getRow(r);
+                row.values = [];
+                for (let c = 1; c <= totalCol + 2; c++) {
+                    row.getCell(c).value = null;
+                    row.getCell(c).style = {};
+                }
             }
 
             // 7. Reconstruir bloques de 3 filas por cada inspección
@@ -211,13 +217,12 @@ export async function POST(req: NextRequest) {
 
             let curRow = startRow;
             for (const it of items) {
-                ws.insertRow(curRow, []);
-                ws.insertRow(curRow + 1, []);
-                ws.insertRow(curRow + 2, []);
-
                 const r1 = ws.getRow(curRow);
                 const r2 = ws.getRow(curRow + 1);
                 const r3 = ws.getRow(curRow + 2);
+                r1.hidden = false;
+                r2.hidden = false;
+                r3.hidden = false;
                 r1.height = h1;
                 r2.height = h2;
                 r3.height = h3;
@@ -292,8 +297,9 @@ export async function POST(req: NextRequest) {
             }
 
             // Fila separadora en blanco
-            ws.insertRow(curRow, []);
-            ws.getRow(curRow).height = 10;
+            const sepRow = ws.getRow(curRow);
+            sepRow.hidden = false;
+            sepRow.height = 10;
             curRow++;
 
             // 8. Reconstruir las 3 filas de totales al pie (sin #REF!)
@@ -301,13 +307,12 @@ export async function POST(req: NextRequest) {
             const fEIdx = curRow + 1;
             const fPctIdx = curRow + 2;
 
-            ws.insertRow(fPIdx, []);
-            ws.insertRow(fEIdx, []);
-            ws.insertRow(fPctIdx, []);
-
             const fP = ws.getRow(fPIdx);
             const fE = ws.getRow(fEIdx);
             const fPct = ws.getRow(fPctIdx);
+            fP.hidden = false;
+            fE.hidden = false;
+            fPct.hidden = false;
             fP.height = fh1;
             fE.height = fh2;
             fPct.height = fh3;
@@ -364,6 +369,16 @@ export async function POST(req: NextRequest) {
                 result: grandPct,
             };
             fPct.getCell(totalCol).numFmt = '0%';
+
+            // 9. Eliminar cualquier fila sobrante debajo del pie de tabla y ajustar área de impresión
+            const maxExistingRow = Math.max(ws.rowCount, origRowCount);
+            if (maxExistingRow > fPctIdx) {
+                ws.spliceRows(fPctIdx + 1, maxExistingRow - fPctIdx);
+            }
+            ws.pageSetup = {
+                ...(ws.pageSetup || {}),
+                printArea: `${getColLetter067(titleCol)}1:${totLet}${fPctIdx}`,
+            };
         }
 
         const outBuffer = Buffer.from(await wb.xlsx.writeBuffer());

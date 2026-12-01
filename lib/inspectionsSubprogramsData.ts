@@ -105,7 +105,7 @@ export const DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD: InspectionSubprogram = {
         },
         {
             item: 10,
-            title: 'Inspección de laboratorio (Suelos y Pavimentos)',
+            title: 'Inspección de laboratorio',
             formCode: 'F-SIG-077 INSPECCIÓN DE LABORATORIO',
             responsable: 'Prevencionistas',
             programmed: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -113,14 +113,6 @@ export const DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD: InspectionSubprogram = {
         },
         {
             item: 11,
-            title: 'Inspección de laboratorio (Concreto)',
-            formCode: 'F-SIG-077 INSPECCIÓN DE LABORATORIO',
-            responsable: 'Prevencionistas',
-            programmed: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-            executed:   [0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
-        },
-        {
-            item: 12,
             title: 'Inspección de planta de asfalto',
             formCode: 'LISTA DE CHEQUEO DE PLANTA DE ASFALTO',
             responsable: 'Prevencionistas',
@@ -128,7 +120,7 @@ export const DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD: InspectionSubprogram = {
             executed:   [0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         },
         {
-            item: 13,
+            item: 12,
             title: 'Inspección de planta de concreto',
             formCode: 'LISTA DE CHEQUEO DE PLANTA DE CONCRETO',
             responsable: 'Prevencionistas',
@@ -136,12 +128,28 @@ export const DEFAULT_SUBPROGRAM_INSPECCIONES_SEGURIDAD: InspectionSubprogram = {
             executed:   [0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         },
         {
-            item: 14,
+            item: 13,
             title: 'Inspección de planta de Chancado',
             formCode: 'LISTA DE CHEQUEO DE PLANTA DE AGREGADOS',
             responsable: 'Prevencionistas',
             programmed: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
             executed:   [0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+        },
+        {
+            item: 14,
+            title: 'Inspección trimestral del SCSST',
+            formCode: '(F-SIG-073) Inspección Interna Seguridad, Salud en el trabajo y Medio Ambiente',
+            responsable: 'SCSST',
+            programmed: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+            executed:   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        },
+        {
+            item: 15,
+            title: 'Inspección de campamento',
+            formCode: '(F-SIG-072) Inspección de Campamento',
+            responsable: 'Prevencionistas',
+            programmed: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            executed:   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         }
     ]
 };
@@ -315,6 +323,7 @@ export function matchInspectionRecordsForTopic(
         if (m !== monthIdx) return false;
 
         const hayTitle = normalize(r.inspectionType || r.inspection_type || r.title || r.tipo || r.area || '');
+        const hayArea = normalize(r.area || r.zone || r.location || '');
         const hayCode = normalize(r.form_code || r.code || '');
 
         if (hayTitle && (normTopic.includes(hayTitle) || hayTitle.includes(normTopic))) return true;
@@ -325,7 +334,7 @@ export function matchInspectionRecordsForTopic(
         if (normTopic.includes('extintor') && hayTitle.includes('extintor')) return true;
         if (normTopic.includes('epp') && hayTitle.includes('epp')) return true;
         if (normTopic.includes('botiquin') && hayTitle.includes('botiquin')) return true;
-        if (normTopic.includes('tablero') && (hayTitle.includes('tablero') || hayTitle.includes('electr'))) return true;
+        if (normTopic.includes('tablero') && !hayTitle.includes('herramienta') && (hayTitle.includes('tablero') || hayTitle.includes('generador') || hayTitle.includes('075') || hayTitle.includes('instalacioneselectr'))) return true;
         if (normTopic.includes('caida') && hayTitle.includes('caida')) return true;
         if (normTopic.includes('andamio') && (hayTitle.includes('andamio') || hayTitle.includes('escalera'))) return true;
         if (normTopic.includes('residuo') && hayTitle.includes('residuo')) return true;
@@ -337,7 +346,7 @@ export function matchInspectionRecordsForTopic(
         if (normTopic.includes('taller') && hayTitle.includes('taller')) return true;
         if (normTopic.includes('almacen') && hayTitle.includes('almacen')) return true;
         if (normTopic.includes('senalizacion') && hayTitle.includes('senalizacion')) return true;
-        if (normTopic.includes('campamento') && hayTitle.includes('campamento')) return true;
+        if (normTopic.includes('campamento') && (hayTitle.includes('campamento') || hayArea.includes('campamento') || hayTitle.includes('072') || hayCode.includes('072'))) return true;
         if (normTopic.includes('estacion') && (hayTitle.includes('estacion') || hayTitle.includes('primerosauxilios'))) return true;
 
         return false;
@@ -390,10 +399,11 @@ export function matchScsstInspectionRecords(
         const isScsstObj = objStr.includes('OBJ 01') || objStr.includes('OBJ 1') || objStr.includes('SCSST');
         const combined = normalize(`${rec.activity || ''} ${rec.description || ''} ${rec.category || ''} ${rec.title || ''}`);
 
-        // Excluir capacitaciones u otras actividades no relacionadas
+        // Excluir capacitaciones e informes trimestrales (solo considerar inspecciones)
         if (combined.includes('capacitac')) return false;
+        if (combined.includes('informe') && !combined.includes('inspecci')) return false;
 
-        return (isScsstObj || combined.includes('scsst') || combined.includes('subcomite')) && (combined.includes('inspecci') || combined.includes('trimestral'));
+        return (isScsstObj || combined.includes('scsst') || combined.includes('subcomite')) && combined.includes('inspecci');
     });
 }
 
@@ -561,14 +571,18 @@ export function parseInspectionExcelFile(buffer: ArrayBuffer): {
                 if (currentTitleRaw.toLowerCase().includes('hora de la seguridad')) return;
                 const { title, formCode } = splitTitleAndCode(currentTitleRaw);
                 if (!title) return;
-                parsedItems.push({
-                    item: parsedItems.length + 1,
-                    title,
-                    formCode,
-                    responsable: currentResp || 'Prevencionistas',
-                    programmed: currentProg,
-                    executed: currentExec || new Array(12).fill(0)
-                });
+                // Evitar filas duplicadas (ej: Inspección de laboratorio repetida en F-SIG-067)
+                const dedupeKey = normalize(title);
+                if (!parsedItems.some(existing => normalize(existing.title) === dedupeKey)) {
+                    parsedItems.push({
+                        item: parsedItems.length + 1,
+                        title,
+                        formCode,
+                        responsable: currentResp || 'Prevencionistas',
+                        programmed: currentProg,
+                        executed: currentExec || new Array(12).fill(0)
+                    });
+                }
                 currentTitleRaw = '';
                 currentResp = '';
                 currentProg = null;

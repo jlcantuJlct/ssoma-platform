@@ -1161,7 +1161,8 @@ export default function ProgramPage() {
             const evDescLow = String(ev.description || '').toLowerCase();
             const isScsstTrimestralMatch = (targetObjId === 'obj3') && (
                 (String(ev.objective || '').toUpperCase().includes('OBJ 01') || String(ev.objective || '').toUpperCase().includes('OBJ 1') || evActLow.includes('scsst') || evDescLow.includes('scsst') || evActLow.includes('subcomit') || evDescLow.includes('subcomit')) &&
-                (evActLow.includes('trimestral') || evDescLow.includes('trimestral') || evActLow.includes('inspecci') || evDescLow.includes('inspecci'))
+                (evActLow.includes('inspecci') || evDescLow.includes('inspecci')) &&
+                !(evActLow.includes('informe') && !evActLow.includes('inspecci'))
             );
             
             // Robust Objective Matching: OBJ 01, OBJ 1, 01, 1
@@ -1342,19 +1343,46 @@ export default function ProgramPage() {
             }
         });
 
-        // 8. Map Desvío Records
+        // 8. Map Control de Documentos de Gestión (desvio-records) -> Programa Anual
         detourRecords.forEach(det => {
-            if (targetObjId === 'obj2') return; // Desvíos are not Trainings
+            if (targetObjId === 'obj2') return;
 
             const m = getMonthFromStr(det.date);
             if (m < 0 || m > 11 || !hasEvidence(det)) return;
 
+            const catId = String(det.category || '').toUpperCase().trim();
+            let mappedObjId: string | null = null;
+            let matchPredicate: ((descLow: string) => boolean) | null = null;
+
+            if (catId === 'PLAN_ANUAL') {
+                mappedObjId = 'obj1';
+                matchPredicate = d => d.includes('plan sstma') || d.includes('programa anual') || d.includes('aprobaci');
+            } else if (catId === 'IPERC' || catId === 'MAPAS_RIESGO' || catId === 'PROCEDIMIENTOS') {
+                mappedObjId = 'obj4';
+                matchPredicate = d => d.includes('iperc') || d.includes('mapas de riesgo') || d.includes('mapa de riesgo');
+            } else if (catId === 'PLAN_CONTINGENCIA') {
+                mappedObjId = 'obj6';
+                matchPredicate = d => (d.includes('plan de preparaci') || d.includes('emergencia')) && !d.includes('simulacro');
+            } else if (catId === 'IIAS' || catId === 'CUADRO_RESUMEN_IMPACTOS' || catId === 'MATRIZ_ASPECTOS_AMBIENTALES') {
+                mappedObjId = 'obj7';
+                matchPredicate = d => d.includes('aspectos') || d.includes('impactos') || d.includes('iaa');
+            }
+
+            if (mappedObjId && targetObjId !== mappedObjId) return;
+
             for (const areaKey in grouped) {
-                const match = findMatch(areaKey, det.category || 'Desvío');
+                let match: string | undefined;
+                if (matchPredicate) {
+                    match = Object.keys(grouped[areaKey]).find(desc => matchPredicate!(desc.toLowerCase()));
+                }
+                if (!match && !mappedObjId) {
+                    match = findMatch(areaKey, det.category || 'Documento de Gestión') || undefined;
+                }
                 if (match && !isTrainingActivity(match)) {
                     grouped[areaKey][match].executed[m]++;
                     if (!grouped[areaKey][match].executionRecords[m]) grouped[areaKey][match].executionRecords[m] = [];
                     grouped[areaKey][match].executionRecords[m].push({ ...det, _type: 'DETOUR' });
+                    break;
                 }
             }
         });

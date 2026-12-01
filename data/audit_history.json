@@ -1,5 +1,13 @@
 [
   {
+    "id": "7255e5a0-5585-4322-a548-4b37ba47c7b0",
+    "user_name": "Jose Luis Cancino",
+    "action": "ACTUALIZACIÓN INSPECCIÓN: Extintores",
+    "module": "Inspecciones",
+    "details": "ID: 1796068420548",
+    "timestamp": "2026-11-30T19:57:24.583Z"
+  },
+  {
     "id": "3ebbb122-034c-49d0-90c9-a8bdadabf09b",
     "user_name": "Jose Luis Cancino",
     "action": "SINCRONIZACIÓN PMA: 121 items",
