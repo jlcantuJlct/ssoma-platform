@@ -1,5 +1,149 @@
 [
   {
+    "id": "ce2ce619-3c91-43c8-936e-28511ffb2209",
+    "user_name": "System",
+    "action": "ELIMINACIÓN BRIGADISTA",
+    "module": "Brigadistas",
+    "details": "ID: 10",
+    "timestamp": "2026-12-02T14:22:26.727Z"
+  },
+  {
+    "id": "f5b510c2-1cb6-4362-8b75-945ad35109ca",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:21:51.573Z"
+  },
+  {
+    "id": "f6b0ea8b-f999-48ed-9b53-17b7f16f59e2",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:21:49.233Z"
+  },
+  {
+    "id": "e4a877b0-7ffa-4211-99bc-2f6558ff6f24",
+    "user_name": "Jose Luis Cancino",
+    "action": "NUEVO BRIGADISTA: Prevencion por derrames",
+    "module": "Brigadistas",
+    "details": "Lugar: ZI Pisco Lado B Campamento",
+    "timestamp": "2026-12-02T14:16:02.326Z"
+  },
+  {
+    "id": "07107b3d-a0c5-493c-9238-b58f35d9e919",
+    "user_name": "Jose Luis Cancino",
+    "action": "NUEVO BRIGADISTA: Prevencion por derrames",
+    "module": "Brigadistas",
+    "details": "Lugar: ZI Pisco Lado B Campamento",
+    "timestamp": "2026-12-02T14:16:01.296Z"
+  },
+  {
+    "id": "edbb62f2-f147-4c6e-bf14-59065e7fa582",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:13:41.899Z"
+  },
+  {
+    "id": "8e2d3561-86da-4f8c-8ed4-9e6487ed529a",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:13:26.572Z"
+  },
+  {
+    "id": "3c99f4d9-671d-49f4-8b78-235ff5cb2970",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T13:31:59.372Z"
+  },
+  {
+    "id": "237b1899-3df4-4c4b-884f-567c4d1da4fd",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T13:31:56.003Z"
+  },
+  {
+    "id": "6dd7cad0-1e50-40a5-9dfa-45038c9d15f0",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T13:09:26.536Z"
+  },
+  {
+    "id": "61f29225-0453-44c3-bae5-e767240c731d",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T13:09:09.176Z"
+  },
+  {
+    "id": "15e5eff3-da05-43ed-88c2-92e825456747",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T12:46:20.822Z"
+  },
+  {
+    "id": "678570ee-69ba-4ac7-8c6d-62b23c80f288",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T12:42:06.669Z"
+  },
+  {
+    "id": "8ab4bf4c-26f3-4a05-87a9-f1745219ff39",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T12:41:45.561Z"
+  },
+  {
+    "id": "91b09049-e5d3-4b1b-a692-bf0cafc1d984",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T12:22:49.044Z"
+  },
+  {
+    "id": "26f08217-5b48-45ca-9226-b3eaf7b78ad5",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T12:22:47.089Z"
+  },
+  {
+    "id": "19da1bdb-2e04-4c20-a968-993b735242b1",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 7 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T23:04:11.790Z"
+  },
+  {
+    "id": "8f1252ec-ff1e-499a-8578-dc7b9fee81c5",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 7 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-01T23:04:10.926Z"
+  },
+  {
     "id": "36da8f75-c874-4a0c-a5cc-88047ba405e8",
     "user_name": "Jose Luis Cancino",
     "action": "SINCRONIZACIÓN DESVÍOS: 7 items",

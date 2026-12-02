@@ -74,6 +74,8 @@ export default function DetourPage() {
     const [filterCategory, setFilterCategory] = useState("");
     // Área seleccionada en el formulario (Seguridad vs Medio Ambiente)
     const [selectedFormArea, setSelectedFormArea] = useState<'SEGURIDAD' | 'MEDIO AMBIENTE'>('SEGURIDAD');
+    // Pestaña activa en Rastro de Controles (Seguridad vs Medio Ambiente)
+    const [activeRastroTab, setActiveRastroTab] = useState<'SEGURIDAD' | 'MEDIO AMBIENTE'>('SEGURIDAD');
     // Categories from static list
     const [detourCategories] = useState<Categories.DetourCategory[]>(Categories.DETOUR_CATEGORIES);
     const filteredFormCategories = detourCategories.filter(c => c.area === selectedFormArea);
@@ -176,7 +178,11 @@ export default function DetourPage() {
                     catLabel,
                     filename
                 );
-                uploadedUrls.push(url);
+                const cleanOriginalName = file.name.replace(/\.[^/.]+$/, '').trim();
+                const taggedUrl = cleanOriginalName
+                    ? `${url.split('#')[0]}#name=${encodeURIComponent(cleanOriginalName)}`
+                    : url;
+                uploadedUrls.push(taggedUrl);
             }
 
             setImages(prev => [...prev, ...uploadedUrls]);
@@ -243,8 +249,31 @@ export default function DetourPage() {
         alert("Documento de Gestión registrado y vinculado al Programa Anual.");
     };
 
+    const getCleanFileUrl = (url: string) => String(url || '').split('#')[0].trim();
+
+    const getFileDisplayName = (url: string, idx: number, total: number) => {
+        const raw = String(url || '');
+        const hashIdx = raw.indexOf('#name=');
+        if (hashIdx !== -1) {
+            try {
+                const decoded = decodeURIComponent(raw.slice(hashIdx + 6)).trim();
+                if (decoded) return decoded;
+            } catch {}
+        }
+        return total > 1 ? `Archivo ${idx + 1}` : 'Archivo';
+    };
+
+    const renameUploadedFile = (index: number, newName: string) => {
+        setImages(prev => prev.map((u, i) => {
+            if (i !== index) return u;
+            const base = getCleanFileUrl(u);
+            const cleaned = newName.trim();
+            return cleaned ? `${base}#name=${encodeURIComponent(cleaned)}` : base;
+        }));
+    };
+
     const getDirectDownloadUrl = (url: string) => {
-        const clean = String(url || '').trim();
+        const clean = getCleanFileUrl(url);
         const sheetMatch = clean.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
         if (sheetMatch && sheetMatch[1]) {
             return `https://docs.google.com/spreadsheets/d/${sheetMatch[1]}/export?format=pdf&fitw=true`;
@@ -560,13 +589,20 @@ export default function DetourPage() {
                                     {images.length > 0 && (
                                         <div className="flex flex-wrap gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800">
                                             {images.map((img, idx) => (
-                                                <div key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-[10px] text-blue-300 font-bold">
-                                                    <FileText size={11} />
-                                                    <span>Archivo {idx + 1}</span>
+                                                <div key={idx} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 border border-slate-700 text-[10px] text-blue-300 font-bold">
+                                                    <FileText size={11} className="shrink-0" />
+                                                    <input
+                                                        type="text"
+                                                        value={getFileDisplayName(img, idx, images.length)}
+                                                        onChange={(e) => renameUploadedFile(idx, e.target.value)}
+                                                        placeholder={`Archivo ${idx + 1}`}
+                                                        className="bg-transparent text-blue-200 text-[10px] font-bold outline-none border-b border-transparent focus:border-blue-400 w-32"
+                                                        title="Puedes editar el nombre visible del archivo"
+                                                    />
                                                     <button
                                                         type="button"
                                                         onClick={() => removeFile(idx)}
-                                                        className="ml-1 text-red-400 hover:text-red-300"
+                                                        className="ml-0.5 text-red-400 hover:text-red-300 shrink-0"
                                                         title="Quitar archivo"
                                                     >
                                                         <X size={11} />
@@ -723,26 +759,53 @@ export default function DetourPage() {
                                 </div>
 
                                 
-                                {/* MATRIZ EN COLUMNAS PARALELAS A TODO LO ANCHO (SIN SCROLL HORIZONTAL EN ESCRITORIO) */}
-                                <div className={`grid grid-cols-1 ${!filterArea ? 'xl:grid-cols-8' : ''} gap-3 items-stretch`}>
-                                {(['SEGURIDAD', 'MEDIO AMBIENTE'] as const)
-                                    .filter(area => !filterArea || filterArea === area)
-                                    .map(area => {
-                                        const isMA = area === 'MEDIO AMBIENTE';
-                                        const areaCats = detourCategories.filter(c => c.area === area);
-                                        return (
-                                            <div key={area} className={`${!filterArea ? (isMA ? 'xl:col-span-3' : 'xl:col-span-5') : ''} rounded-2xl border p-3 bg-slate-950/40 flex flex-col ${isMA ? 'border-emerald-500/25' : 'border-blue-500/25'}`}>
-                                                <div className="flex items-center gap-2 mb-3">
-                                                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
-                                                        isMA
-                                                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                                            : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                                {/* BOTONES DE PESTAÑA PARA SEPARAR SEGURIDAD Y MEDIO AMBIENTE */}
+                                {(() => {
+                                    const activeArea = filterArea || activeRastroTab;
+                                    const segCount = records.filter(r => (detourCategories.find(c => c.id === r.category)?.area || 'SEGURIDAD') === 'SEGURIDAD').length;
+                                    const maCount = records.filter(r => detourCategories.find(c => c.id === r.category)?.area === 'MEDIO AMBIENTE').length;
+                                    const isMA = activeArea === 'MEDIO AMBIENTE';
+                                    const areaCats = detourCategories.filter(c => c.area === activeArea);
+
+                                    return (
+                                        <div className="space-y-4">
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setActiveRastroTab('SEGURIDAD'); if (filterArea) setFilterArea(''); }}
+                                                    className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider border transition-all active:scale-95 ${
+                                                        activeArea === 'SEGURIDAD'
+                                                            ? 'bg-blue-600 text-white border-blue-400 shadow-lg shadow-blue-900/30'
+                                                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-blue-500/50 hover:text-blue-300'
+                                                    }`}
+                                                >
+                                                    <span>🛡️ Seguridad</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                        activeArea === 'SEGURIDAD' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
                                                     }`}>
-                                                        {isMA ? '🌿 Medio Ambiente' : '🛡️ Seguridad'}
+                                                        {segCount}
                                                     </span>
-                                                    <div className="flex-1 h-px bg-slate-800" />
-                                                </div>
-                                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isMA ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-2.5 flex-1`}>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setActiveRastroTab('MEDIO AMBIENTE'); if (filterArea) setFilterArea(''); }}
+                                                    className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider border transition-all active:scale-95 ${
+                                                        activeArea === 'MEDIO AMBIENTE'
+                                                            ? 'bg-emerald-600 text-white border-emerald-400 shadow-lg shadow-emerald-900/30'
+                                                            : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-emerald-500/50 hover:text-emerald-300'
+                                                    }`}
+                                                >
+                                                    <span>🌿 Medio Ambiente</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                        activeArea === 'MEDIO AMBIENTE' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                                                    }`}>
+                                                        {maCount}
+                                                    </span>
+                                                </button>
+                                            </div>
+
+                                            <div className={`rounded-2xl border p-4 bg-slate-950/40 ${isMA ? 'border-emerald-500/25' : 'border-blue-500/25'}`}>
+                                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isMA ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-4`}>
                                                     {areaCats.map((cat) => {
                                                         const catRecords = records.filter(r => {
                                                             const matchesDate = filterDate === "" || r.date === filterDate;
@@ -751,49 +814,53 @@ export default function DetourPage() {
                                                             return r.category === cat.id && matchesDate && matchesResp && matchesCat;
                                                         });
                                                         return (
-                                                            <div key={cat.id} className={`min-w-0 bg-slate-950/85 border border-slate-800 rounded-xl p-3 flex flex-col justify-between transition-all shadow-lg ${isMA ? 'hover:border-emerald-500/40' : 'hover:border-blue-500/40'}`}>
+                                                            <div key={cat.id} className={`min-w-0 bg-slate-950/85 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between transition-all shadow-lg ${isMA ? 'hover:border-emerald-500/40' : 'hover:border-blue-500/40'}`}>
                                                                 <div>
                                                                     <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-800/80">
                                                                         <h4 className={`text-[11px] font-black uppercase tracking-tight leading-snug ${isMA ? 'text-emerald-400' : 'text-blue-400'}`}>{cat.label}</h4>
-                                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${catRecords.length > 0 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-500'}`}>
+                                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${catRecords.length > 0 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-500'}`}>
                                                                             {catRecords.length}
                                                                         </span>
                                                                     </div>
                                                                     {catRecords.length === 0 ? (
                                                                         <p className="text-[10px] text-slate-600 italic py-4 text-center">Sin documentos registrados</p>
                                                                     ) : (
-                                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                                                                        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
                                                                             {catRecords.map(r => (
                                                                                 <div key={r.id} className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
-                                                                                    <div className="flex items-center justify-between text-[10px]">
-                                                                                        <span className="font-mono font-bold text-slate-200">{r.date}</span>
-                                                                                        <span className="text-slate-400 truncate max-w-[140px]" title={r.responsible}>{r.responsible}</span>
+                                                                                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                                                                                        <span className="font-mono font-bold text-slate-200 whitespace-nowrap">{r.date}</span>
+                                                                                        <span className="text-slate-400 truncate" title={r.responsible}>{r.responsible}</span>
                                                                                     </div>
                                                                                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/60">
-                                                                                        {(r.images || []).map((fileUrl, idx) => (
-                                                                                            <div key={idx} className="inline-flex items-center rounded-md overflow-hidden border border-blue-500/30 bg-blue-500/10">
+                                                                                        {(r.images || []).map((fileUrl, idx) => {
+                                                                                            const displayName = getFileDisplayName(fileUrl, idx, r.images.length);
+                                                                                            return (
+                                                                                            <div key={idx} className="inline-flex items-center max-w-full rounded-md overflow-hidden border border-blue-500/30 bg-blue-500/10">
                                                                                                 <button
                                                                                                     type="button"
-                                                                                                    onClick={() => setPreviewFile({ url: fileUrl, type: fileUrl.toLowerCase().includes('.pdf') ? 'pdf' : 'image' })}
-                                                                                                    className="inline-flex items-center gap-1 px-2 py-1 hover:bg-blue-500/30 text-blue-300 text-[9px] font-bold transition-colors"
-                                                                                                    title={`Ver archivo ${idx + 1}`}
+                                                                                                    onClick={() => setPreviewFile({ url: fileUrl, type: getCleanFileUrl(fileUrl).toLowerCase().includes('.pdf') ? 'pdf' : 'image' })}
+                                                                                                    className="inline-flex items-center gap-1 px-2 py-1 hover:bg-blue-500/30 text-blue-300 text-[9px] font-bold transition-colors min-w-0"
+                                                                                                    title={`Ver: ${displayName}`}
                                                                                                 >
-                                                                                                    <Eye size={10} /> Archivo {r.images.length > 1 ? idx + 1 : ''}
+                                                                                                    <Eye size={10} className="shrink-0" />
+                                                                                                    <span className="truncate max-w-[140px]">{displayName}</span>
                                                                                                 </button>
                                                                                                 <a
                                                                                                     href={getDirectDownloadUrl(fileUrl)}
                                                                                                     target="_blank"
                                                                                                     rel="noopener noreferrer"
                                                                                                     download
-                                                                                                    className="inline-flex items-center justify-center px-1.5 py-1 bg-blue-500/20 hover:bg-emerald-500/30 text-emerald-300 border-l border-blue-500/30 transition-colors"
-                                                                                                    title={`Descargar archivo ${idx + 1}`}
+                                                                                                    className="inline-flex items-center justify-center px-1.5 py-1 bg-blue-500/20 hover:bg-emerald-500/30 text-emerald-300 border-l border-blue-500/30 transition-colors shrink-0"
+                                                                                                    title={`Descargar: ${displayName}`}
                                                                                                 >
                                                                                                     <Download size={10} />
                                                                                                 </a>
                                                                                             </div>
-                                                                                        ))}
+                                                                                            );
+                                                                                        })}
                                                                                     </div>
-                                                                                    <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-800/50">
+                                                                                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-800/50">
                                                                                         <button
                                                                                             type="button"
                                                                                             onClick={() => Utils.handleBulkDownload([r], `DocGestion_${r.date}`, setIsDownloading, setDownloadMsg, true)}
@@ -841,9 +908,9 @@ export default function DetourPage() {
                                                     })}
                                                 </div>
                                             </div>
-                                        );
-                                    })}
-                                </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         </div>
 
@@ -855,7 +922,9 @@ export default function DetourPage() {
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4" onClick={() => setPreviewFile(null)}>
                     <div className="relative max-w-4xl w-full flex flex-col bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="w-full p-4 border-b border-slate-800 flex justify-between items-center">
-                            <h3 className="text-white font-bold flex items-center gap-2">Vista Previa</h3>
+                            <h3 className="text-white font-bold flex items-center gap-2 truncate">
+                                Vista Previa — {getFileDisplayName(previewFile.url, 0, 1)}
+                            </h3>
                             <div className="flex items-center gap-2">
                                 <a
                                     href={getDirectDownloadUrl(previewFile.url)}
@@ -870,7 +939,7 @@ export default function DetourPage() {
                             </div>
                         </div>
                         <div className="w-full h-[70vh] p-2 bg-black/20">
-                            <iframe src={Utils.getDriveViewerUrl(previewFile.url, false)} className="w-full h-full rounded-lg border-0 shadow-2xl" />
+                            <iframe src={Utils.getDriveViewerUrl(getCleanFileUrl(previewFile.url), false)} className="w-full h-full rounded-lg border-0 shadow-2xl" />
                         </div>
                     </div>
                 </div>

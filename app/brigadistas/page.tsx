@@ -66,7 +66,15 @@ export default function BrigadistasPage() {
     const [filterResponsible, setFilterResponsible] = useState("");
     const [filterLocation, setFilterLocation] = useState("");
 
-    const [brigadeTypes, setBrigadeTypes] = useState<string[]>([]);
+    const DEFAULT_BRIGADE_TYPES = [
+        "Prevencion por sismo, Tsunamis, inundacion",
+        "Prevencion por Incendio",
+        "Prevencion por primeros auxilios",
+        "Prevencion por derrames",
+        "Prevencion por robos"
+    ];
+
+    const [brigadeTypes, setBrigadeTypes] = useState<string[]>(DEFAULT_BRIGADE_TYPES);
     
     const [viewingFile, setViewingFile] = useState<BrigadistaRecord | null>(null);
     const [previewIndex, setPreviewIndex] = useState(0);
@@ -77,18 +85,24 @@ export default function BrigadistasPage() {
             try {
                 const res = await fetch('/api/annual-program');
                 const data = await res.json();
-                if (data.success && data.programData['obj11']) {
-                    const items = data.programData['obj11'] as any[];
-                    const uniqueTypes = Array.from(new Set(items.map(i => i.description))).filter(Boolean);
-                    if (uniqueTypes.length > 0) {
-                        setBrigadeTypes(uniqueTypes as string[]);
-                        if (!form.brigadistaType) setForm(prev => ({ ...prev, brigadistaType: (uniqueTypes[0] as string) }));
-                    } else {
-                        setBrigadeTypes(["Contra Incendio", "Primeros Auxilios", "Evacuación y Rescate", "Materiales Peligrosos", "Comunicaciones"]);
+                const items = Array.isArray(data?.programData?.['obj11']) ? data.programData['obj11'] : [];
+                const programTypes = items
+                    .map((i: any) => (typeof i?.description === 'string' ? i.description.trim() : ''))
+                    .filter(Boolean);
+
+                const merged: string[] = [];
+                const seen = new Set<string>();
+                for (const t of [...DEFAULT_BRIGADE_TYPES, ...programTypes]) {
+                    const key = t.toLowerCase();
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        merged.push(t);
                     }
                 }
+                setBrigadeTypes(merged.length > 0 ? merged : DEFAULT_BRIGADE_TYPES);
             } catch (e) {
                 console.error("Error fetching annual program types:", e);
+                setBrigadeTypes(DEFAULT_BRIGADE_TYPES);
             }
         };
         loadTypes();
