@@ -1,5 +1,93 @@
 [
   {
+    "id": "54e838f4-c101-45d9-bb49-525f69099c21",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 4 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:39:08.443Z"
+  },
+  {
+    "id": "c19f82be-1a1e-4872-bd42-745c3655b09f",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 5 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:39:05.304Z"
+  },
+  {
+    "id": "16757cbb-9087-4f82-bcfe-f1deac9ef58d",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 6 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:39:00.481Z"
+  },
+  {
+    "id": "f6892dee-f3ef-4445-b9fc-8dd2f43f3b45",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 7 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:38:57.674Z"
+  },
+  {
+    "id": "aba09281-7c18-45cc-9a8b-b63d3dd56089",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:38:53.153Z"
+  },
+  {
+    "id": "132ca59c-031b-4312-862e-0c9d45c51a81",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:36:56.132Z"
+  },
+  {
+    "id": "f914139d-31f4-4c34-8cbe-15f7f5b41446",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:36:53.319Z"
+  },
+  {
+    "id": "d3a590e4-696b-4fff-8006-8b4a5852e2eb",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:36:18.574Z"
+  },
+  {
+    "id": "b8fed054-6622-4de3-aa4b-3f3c426ff536",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:36:15.428Z"
+  },
+  {
+    "id": "1103c02b-f903-43e3-a1a5-84aca13f721b",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:28:14.489Z"
+  },
+  {
+    "id": "09aeb981-659e-44a5-a45d-037ec4b386f2",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-02T14:28:09.422Z"
+  },
+  {
     "id": "ce2ce619-3c91-43c8-936e-28511ffb2209",
     "user_name": "System",
     "action": "ELIMINACIÓN BRIGADISTA",

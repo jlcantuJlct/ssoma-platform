@@ -48,6 +48,7 @@ export default function BrigadistasPage() {
     // STATE
     const [records, setRecords] = useState<BrigadistaRecord[]>([]);
     const [isUploading, setIsUploading] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
     const [isLoaded, setIsLoaded] = useState(false);
     const [dragActive, setDragActive] = useState(false);
@@ -220,6 +221,8 @@ export default function BrigadistasPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
+        if (isSubmitting || isUploading) return;
+
         if (!form.responsible || !form.location || !form.date || !form.brigadistaType) {
             alert("Por favor completa todos los campos del formulario.");
             return;
@@ -240,6 +243,7 @@ export default function BrigadistasPage() {
             fileUrl: joinedUrls
         };
 
+        setIsSubmitting(true);
         try {
             const res = await fetch('/api/brigadista-records', {
                 method: 'POST',
@@ -258,8 +262,8 @@ export default function BrigadistasPage() {
                     setRecords(prev => prev.map(r => r.id === editingId ? { ...payload, id: editingId, fileUrl: payload.fileUrl || r.fileUrl } : r));
                     alert("✅ Registro actualizado.");
                 } else {
-                    setRecords(prev => [{ ...payload, id: result.id }, ...prev]);
-                    alert("✅ Actividad de brigada registrada.");
+                    setRecords(prev => prev.some(r => r.id === result.id) ? prev : [{ ...payload, id: result.id }, ...prev]);
+                    alert(result.duplicate ? "ℹ️ Este registro ya existía y no se duplicó." : "✅ Actividad de brigada registrada.");
                 }
                 resetForm();
             } else {
@@ -267,6 +271,8 @@ export default function BrigadistasPage() {
             }
         } catch (error: any) {
             alert(`Error: ${error.message}`);
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -484,8 +490,8 @@ export default function BrigadistasPage() {
                                                 </div>
                                             )}
                                         </div>
-                                        <button type="submit" disabled={isUploading} className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-4 rounded-xl transition-all flex items-center justify-center gap-2 mt-4">
-                                            <Save size={18} /> {editingId ? 'ACTUALIZAR' : 'GUARDAR'}
+                                        <button type="submit" disabled={isUploading || isSubmitting} className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-4 rounded-xl transition-all flex items-center justify-center gap-2 mt-4">
+                                            <Save size={18} /> {isSubmitting ? 'GUARDANDO...' : editingId ? 'ACTUALIZAR' : 'GUARDAR'}
                                         </button>
                                     </form>
                                 </CardContent>

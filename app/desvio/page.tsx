@@ -318,7 +318,7 @@ export default function DetourPage() {
 
     const handleDelete = (id: number) => {
         const record = records.find(r => r.id === id);
-        if (!canDeleteRecord(id, user?.role || 'user', record?.date)) {
+        if (!Utils.canDeleteRecord(id, user?.role || 'user', record?.date)) {
             alert('\u23f1\ufe0f No se puede eliminar este registro.\nLos usuarios solo pueden eliminar documentos dentro de las primeras 24 horas de su ingreso.\nContacte al administrador si necesita realizar esta acci\u00f3n.');
             return;
         }
@@ -596,7 +596,7 @@ export default function DetourPage() {
                                                         value={getFileDisplayName(img, idx, images.length)}
                                                         onChange={(e) => renameUploadedFile(idx, e.target.value)}
                                                         placeholder={`Archivo ${idx + 1}`}
-                                                        className="bg-transparent text-blue-200 text-[10px] font-bold outline-none border-b border-transparent focus:border-blue-400 w-32"
+                                                        className="bg-transparent text-blue-200 text-[10px] font-bold outline-none border-b border-transparent focus:border-blue-400 w-56 sm:w-72"
                                                         title="Puedes editar el nombre visible del archivo"
                                                     />
                                                     <button
@@ -836,22 +836,22 @@ export default function DetourPage() {
                                                                                         {(r.images || []).map((fileUrl, idx) => {
                                                                                             const displayName = getFileDisplayName(fileUrl, idx, r.images.length);
                                                                                             return (
-                                                                                            <div key={idx} className="inline-flex items-center max-w-full rounded-md overflow-hidden border border-blue-500/30 bg-blue-500/10">
+                                                                                            <div key={idx} className="flex items-stretch w-full rounded-md overflow-hidden border border-blue-500/30 bg-blue-500/10">
                                                                                                 <button
                                                                                                     type="button"
                                                                                                     onClick={() => setPreviewFile({ url: fileUrl, type: getCleanFileUrl(fileUrl).toLowerCase().includes('.pdf') ? 'pdf' : 'image' })}
-                                                                                                    className="inline-flex items-center gap-1 px-2 py-1 hover:bg-blue-500/30 text-blue-300 text-[9px] font-bold transition-colors min-w-0"
+                                                                                                    className="flex-1 flex items-center gap-1.5 px-2 py-1.5 hover:bg-blue-500/30 text-blue-300 text-[9px] font-bold transition-colors min-w-0 text-left"
                                                                                                     title={`Ver: ${displayName}`}
                                                                                                 >
                                                                                                     <Eye size={10} className="shrink-0" />
-                                                                                                    <span className="truncate max-w-[140px]">{displayName}</span>
+                                                                                                    <span className="break-words whitespace-normal leading-tight">{displayName}</span>
                                                                                                 </button>
                                                                                                 <a
                                                                                                     href={getDirectDownloadUrl(fileUrl)}
                                                                                                     target="_blank"
                                                                                                     rel="noopener noreferrer"
                                                                                                     download
-                                                                                                    className="inline-flex items-center justify-center px-1.5 py-1 bg-blue-500/20 hover:bg-emerald-500/30 text-emerald-300 border-l border-blue-500/30 transition-colors shrink-0"
+                                                                                                    className="inline-flex items-center justify-center px-2 py-1.5 bg-blue-500/20 hover:bg-emerald-500/30 text-emerald-300 border-l border-blue-500/30 transition-colors shrink-0"
                                                                                                     title={`Descargar: ${displayName}`}
                                                                                                 >
                                                                                                     <Download size={10} />

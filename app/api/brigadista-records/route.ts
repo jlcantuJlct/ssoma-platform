@@ -54,6 +54,23 @@ export async function POST(req: NextRequest) {
         const workspace = data?.workspace || getRequestWorkspace(req);
 
         if (action === 'create') {
+            const existing = await db.fetchAll(
+                `SELECT id FROM brigadista_records
+                 WHERE date = ? AND responsible = ? AND brigadista_type = ? AND location = ? AND file_url = ? AND workspace = ?
+                 LIMIT 1`,
+                [
+                    data.date || '',
+                    data.responsible || '',
+                    data.brigadistaType || '',
+                    data.location || '',
+                    data.fileUrl || '',
+                    workspace
+                ]
+            );
+            if (existing && existing.length > 0) {
+                return NextResponse.json({ success: true, id: existing[0].id, duplicate: true });
+            }
+
             const res = await db.execute(
                 `INSERT INTO brigadista_records (date, responsible, brigadista_type, location, file_url, workspace)
                  VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
