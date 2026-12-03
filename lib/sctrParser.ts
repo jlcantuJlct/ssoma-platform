@@ -12,32 +12,35 @@ export function smartSplit(text: string): string[] {
     // Normalizar saltos de línea
     t = t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-    // 1. Separar encabezados de páginas repetidos (Mapfre y similares)
-    t = t.replace(/Avenida 28 de Julio[^\n]*?(?:MP\/\d+\/\d+|PISCO|ASEGURADO\(S\)|normas complementarias\.?)\s*/gi, '\n');
-    t = t.replace(/Avenida 28 de Julio[^\n]*?www\.mapfreperu\.com[^\n]*?(?:MP\/\d+\/\d+)?\s*/gi, '\n');
-    t = t.replace(/(normas complementarias\.?|ASEGURADO\(S\)|RIESGO\/LOCAL\/OBRA\s*:\s*[A-Z\s]+)\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ])/gi, '$1\n');
+    // 1. Separar encabezados de páginas repetidos SIN borrar trabajadores entre páginas
+    t = t.replace(/Avenida 28 de Julio.{0,180}?www\.mapfreperu\.com/gi, '\n');
+    t = t.replace(/LIB\s*-?\s*GP\s*-?\s*SCTR\s*-?\s*\d{4}\/\d+/gi, '\n');
+    t = t.replace(/TipDoc\s+NumDoc\s+ApePaterno\s+ApeMaterno\s+Nombres/gi, '\n');
+    t = t.replace(/(normas complementarias\.?|ASEGURADO\(S\)|Ubicaci[oó]n del Riesgo\/Local\/Obra\s*:\s*[^\n]{1,40})\s+/gi, '$1\n');
 
     // 2. Separar pies de página y notas del último asegurado
     t = t.replace(/(\b\d{1,4})\s+(Se expide la presente|La presente cobertura|NOTA\s*:|Puede verificar)/gi, '$1\n$2');
+    t = t.replace(/\s+(Se expide la presente|La presente cobertura|NOTA\s*:|Puede verificar)/gi, '\n$1');
 
-    // 3. Patrón Mapfre stream: [NOMBRE] [NUMERO DNI] [TIPO] [CORRELATIVO] seguido del siguiente asegurado
+    // 3. Patrón Mapfre stream sin tabla (inverso): [NOMBRE] [NUMERO DNI] [TIPO] [CORRELATIVO] seguido del siguiente asegurado
     // Ejemplo: "CANCHERO CONDOR JAIME JORGE 45566621 DNI 66 CANCINO TUEROS JOSE LUIS 22196407 DNI 67"
-    // El corte de persona debe ser DESPUÉS de "DNI 66" y ANTES del siguiente nombre.
     t = t.replace(/(DNI|CEX|PAS|RUC|CIP|N°|Nro\.?)\s+(\d{1,4})\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ])/gi, '$1 $2\n');
 
-    // 4. Patrón sin correlativo: [NOMBRE] [NUMERO DNI] [TIPO] seguido del siguiente asegurado
-    // Ejemplo: "JUAN PEREZ 12345678 DNI PEDRO GOMEZ 87654321 DNI"
+    // 4. Patrón sin correlativo (inverso): [NOMBRE] [NUMERO DNI] [TIPO] seguido del siguiente asegurado
     t = t.replace(/(\d{7,15})\s+(DNI|CEX|PAS|RUC|CIP)\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ])/gi, '$1 $2\n');
 
-    // 5. Patrón estándar con correlativo al inicio: "1 DNI 12345678 NOMBRE" o "66 DNI 45566621 NOMBRE"
+    // 5. Patrón sin tabla con correlativo al inicio: "1 DNI 12345678 NOMBRE"
     t = t.replace(/\s+(\d{1,4})\s+(DNI|CEX|PAS|RUC|CIP|N°|Nro\.?)\s+(\d{7,15})/gi, '\n$1 $2 $3');
 
-    // 6. Patrón sin correlativo al inicio: "NOMBRE DNI 12345678" -> DNI precede al nombre del nuevo asegurado
-    // Ejemplo: "... PEREZ DNI 12345678 GOMEZ ..."
-    t = t.replace(/([A-ZÁÉÍÓÚÑa-záéíóúñ])\s+(DNI|CEX|PAS|RUC|CIP|N°|Nro\.?)\s+(\d{7,15})/gi, '$1\n$2 $3');
+    // 6. Patrón con tabla (Diciembre) o sin correlativo al inicio: "DNI 43803226 ALTAMIRANO GALA CRISTHIAN JOSE"
+    // Separa cada fila que comienza con DNI/CEX/PAS/RUC/CIP seguido de 7-15 dígitos y el nombre
+    t = t.replace(/([^\n\d])\s+(DNI|CEX|PAS|RUC|CIP|N°|Nro\.?)\s+(\d{7,15})\b/gi, '$1\n$2 $3');
 
     // 7. Patrón correlativo seguido de número y luego DNI: "1 12345678 DNI"
     t = t.replace(/\s+(\d{1,4})\s+(\d{7,15})\s+(DNI|CEX|PAS|RUC|CIP)/gi, '\n$1 $2 $3');
+
+    // 8. Patrón tabular sin etiqueta "DNI" explícita: "[NOMBRE ANTERIOR] [CORRELATIVO?] [8 DÍGITOS] [NOMBRE SIGUIENTE]"
+    t = t.replace(/([A-ZÁÉÍÓÚÑ]{2,})\s+(?:\d{1,4}\s+)?(\d{8})\s+(?!(?:DNI|CEX|PAS|RUC|CIP)\b)(?=[A-ZÁÉÍÓÚÑ]{2,})/g, '$1\n$2 ');
 
     return t.split('\n').map(l => l.trim()).filter(l => l.length > 2);
 }

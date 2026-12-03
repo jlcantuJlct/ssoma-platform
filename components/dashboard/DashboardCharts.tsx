@@ -1698,33 +1698,110 @@ export function DashboardCharts({
 
                 const importedProgram: any[] = [];
 
+                // --- HELPER: Detectar año por defecto desde los títulos del Excel ---
+                const detectFallbackYear = (rows: any[][], maxRow: number): number => {
+                    for (let i = 0; i < Math.min(rows.length, maxRow); i++) {
+                        if (!Array.isArray(rows[i])) continue;
+                        const line = rows[i].map(c => String(c || '')).join(' ');
+                        const match = line.match(/\b(20\d{2})\b/);
+                        if (match) return parseInt(match[1], 10);
+                    }
+                    return currentYear || new Date().getFullYear();
+                };
+
+                const MONTH_MAP: Record<string, number> = {
+                    ene: 1, jan: 1,
+                    feb: 2,
+                    mar: 3,
+                    abr: 4, apr: 4,
+                    may: 5,
+                    jun: 6,
+                    jul: 7,
+                    ago: 8, aug: 8,
+                    sep: 9, set: 9,
+                    oct: 10,
+                    nov: 11,
+                    dic: 12, dec: 12
+                };
+
+                const normalizeMonthToken = (token: string): number | null => {
+                    const clean = token
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/[^a-z]/g, '');
+                    if (clean.length < 3) return null;
+                    return MONTH_MAP[clean.substring(0, 3)] || null;
+                };
+
+                const formatYMD = (y: number, m: number, d: number): string | null => {
+                    if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+                    if (y < 100) y += 2000;
+                    if (y < 1990 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+                    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                };
+
                 // --- HELPER: Parseo de Fechas ---
-                const parseDate = (val: any) => {
-                    if (!val) return null;
+                const parseDate = (val: any, fallbackYear: number): string | null => {
+                    if (val === null || val === undefined || val === '') return null;
                     try {
-                        // Excel serial number
+                        // Date object
+                        if (val instanceof Date && !isNaN(val.getTime())) {
+                            return formatYMD(val.getFullYear(), val.getMonth() + 1, val.getDate());
+                        }
+                        // Excel serial number (evitar números pequeños de tablas resumen como 4, 17, 25)
                         if (typeof val === 'number') {
-                            let dateVal = val;
-                            // En caso de que se haya leído de forma incorrecta como string/number mixto
-                            const date = XLSX.SSF.parse_date_code(dateVal);
-                            if (date) return `${date.y}-${String(date.m).padStart(2, '0')}-${String(date.d).padStart(2, '0')}`;
+                            if (val < 20000 || val > 100000) return null;
+                            const date = XLSX.SSF.parse_date_code(val);
+                            if (date) return formatYMD(date.y, date.m, date.d);
+                            return null;
                         }
                         // String dates
                         if (typeof val === 'string') {
                             const txt = val.trim();
-                            // DD/MM/YYYY or DD-MM-YYYY
+                            if (!txt) return null;
+
+                            // 1. Formato texto con mes en español/inglés: "01 Dic", "01-Dic", "01/Dic/2026", "1 de diciembre 2026"
+                            const dayMonthMatch = txt.match(/^(\d{1,2})\s*(?:de\s+|[-/.\s]+)\s*([a-záéíóúñ]+)\.?(?:\s*(?:de\s+|del\s+|[-/,\s]+)\s*(\d{2,4}))?$/i);
+                            if (dayMonthMatch) {
+                                const day = parseInt(dayMonthMatch[1], 10);
+                                const month = normalizeMonthToken(dayMonthMatch[2]);
+                                const year = dayMonthMatch[3] ? parseInt(dayMonthMatch[3], 10) : fallbackYear;
+                                if (month) return formatYMD(year, month, day);
+                            }
+
+                            // 2. Formato mes primero: "Dic 01", "Diciembre 01, 2026"
+                            const monthDayMatch = txt.match(/^([a-záéíóúñ]+)\.?\s*[-/\s]+\s*(\d{1,2})(?:\s*[-/,\s]+\s*(\d{2,4}))?$/i);
+                            if (monthDayMatch) {
+                                const month = normalizeMonthToken(monthDayMatch[1]);
+                                const day = parseInt(monthDayMatch[2], 10);
+                                const year = monthDayMatch[3] ? parseInt(monthDayMatch[3], 10) : fallbackYear;
+                                if (month) return formatYMD(year, month, day);
+                            }
+
+                            // 3. Formatos numéricos: YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, DD/MM
                             if (txt.includes('/') || txt.includes('-')) {
                                 const separator = txt.includes('/') ? '/' : '-';
-                                const parts = txt.split(separator).slice(0, 3);
+                                const parts = txt.split(separator).slice(0, 3).map(p => p.trim());
                                 if (parts.length === 3) {
                                     // YYYY-MM-DD
-                                    if (parts[0].length === 4) {
-                                        return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].substring(0, 2).padStart(2, '0')}`;
+                                    if (/^\d{4}$/.test(parts[0])) {
+                                        return formatYMD(
+                                            parseInt(parts[0], 10),
+                                            parseInt(parts[1], 10),
+                                            parseInt(parts[2].substring(0, 2), 10)
+                                        );
                                     }
-                                    // DD/MM/YYYY
-                                    let year = parts[2];
-                                    if (year.length > 4) year = year.substring(0, 4); // Strip time if exists
-                                    return `${year}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                                    // DD/MM/YYYY o DD/MM/YY
+                                    const yearPart = parts[2].replace(/\s.*$/, '');
+                                    return formatYMD(
+                                        parseInt(yearPart, 10),
+                                        parseInt(parts[1], 10),
+                                        parseInt(parts[0], 10)
+                                    );
+                                }
+                                if (parts.length === 2 && /^\d{1,2}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1])) {
+                                    return formatYMD(fallbackYear, parseInt(parts[1], 10), parseInt(parts[0], 10));
                                 }
                             }
                         }
@@ -1732,10 +1809,22 @@ export function DashboardCharts({
                     return null;
                 };
 
-                const mapArea = (val: any): 'seguridad' | 'salud' | 'ambiente' => {
+                const mapArea = (val: any, fallbackTema?: string): 'seguridad' | 'salud' | 'ambiente' => {
                     const s = String(val || '').toLowerCase();
                     if (s.includes('salud')) return 'salud';
                     if (s.includes('ambiente') || s.includes('ambi')) return 'ambiente';
+                    if (s.includes('seguridad') || s.includes('seg')) return 'seguridad';
+                    if (fallbackTema) {
+                        const t = fallbackTema
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '');
+                        const tForHealth = t.replace(/seguridad y salud/g, '');
+                        const envKeys = ['residuos', 'derrame', 'hidrocarburo', 'medio ambiente', 'ambiental', 'flora', 'fauna', 'kit antiderrame'];
+                        const healthKeys = ['salud', 'ergonom', 'radiacion uv', 'bloqueador solar', 'hidratacion', 'golpe de calor', 'vias respiratorias', 'fatiga', 'somnolencia', 'primeros auxilios'];
+                        if (envKeys.some(k => t.includes(k))) return 'ambiente';
+                        if (healthKeys.some(k => tForHealth.includes(k))) return 'salud';
+                    }
                     return 'seguridad';
                 };
 
@@ -1755,6 +1844,7 @@ export function DashboardCharts({
 
                 // Buscar encabezados en las primeras 20 filas
                 for (let i = 0; i < Math.min(jsonData.length, 20); i++) {
+                    if (!Array.isArray(jsonData[i])) continue;
                     const row = jsonData[i].map(c => String(c || '').toLowerCase().trim());
 
                     if (row.some(c => c.includes('fecha')) && row.some(c => c.includes('tema'))) {
@@ -1768,29 +1858,40 @@ export function DashboardCharts({
                 }
 
                 if (headerIndex !== -1) {
+                    const fallbackYear = detectFallbackYear(jsonData, headerIndex);
+
                     // Iterar desde la fila siguiente a los encabezados
                     for (let i = headerIndex + 1; i < jsonData.length; i++) {
                         const row = jsonData[i];
                         if (!Array.isArray(row) || row.length === 0) continue;
 
+                        // Detener si llegamos a una tabla de resumen al final del Excel
+                        const firstNonEmpty = String(row.find(c => c !== null && c !== undefined && String(c).trim() !== '') || '').toLowerCase().trim();
+                        if (firstNonEmpty.startsWith('resumen') || firstNonEmpty.startsWith('total general')) break;
+
                         const valTema = row[colMap.theme];
-                        // Ignorar filas vacías, "No programado" o "Sin actividad"
-                        if (!valTema || String(valTema).toLowerCase().includes('no programado') || String(valTema).toLowerCase().includes('sin actividad') || String(valTema).trim() === '-') continue;
+                        const temaStr = String(valTema || '').trim();
+                        // Ignorar filas vacías, puramente numéricas, "No programado" o "Sin actividad"
+                        if (!temaStr || /^\d+([.,]\d+)?$/.test(temaStr) || temaStr.toLowerCase().includes('no programado') || temaStr.toLowerCase().includes('sin actividad') || temaStr === '-') continue;
 
                         const valDate = row[colMap.date];
-                        const dateStr = parseDate(valDate);
+                        const dateStr = parseDate(valDate, fallbackYear);
 
                         if (dateStr) {
                             importedProgram.push({
                                 date: dateStr,
-                                tema: String(valTema).trim(),
-                                area: colMap.area !== -1 ? mapArea(row[colMap.area]) : 'seguridad',
+                                tema: temaStr,
+                                area: colMap.area !== -1 ? mapArea(row[colMap.area], temaStr) : mapArea('', temaStr),
                                 tipo: colMap.type !== -1 ? mapType(row[colMap.type]) : 'capacitacion'
                             });
                         }
                     }
 
                     if (importedProgram.length > 0) {
+                        const firstImportedDate = new Date(importedProgram[0].date + 'T12:00:00');
+                        if (!isNaN(firstImportedDate.getTime())) {
+                            setProgramMonthFilter(firstImportedDate.getMonth());
+                        }
                         // CLOUD SYNC: BULK CREATE
                         const performImport = async () => {
                             try {
@@ -3080,7 +3181,7 @@ export function DashboardCharts({
                                                     <div className="relative border-b border-slate-800 hover:bg-slate-800 transition-colors">
                                                         <input
                                                             type="file"
-                                                            accept=".xlsx,.xls"
+                                                            accept=".xlsx,.xls,.csv"
                                                             onChange={(e) => {
                                                                 handleHhcExcelImport(e);
                                                                 setImportMenuOpen(false);
@@ -3740,7 +3841,7 @@ export function DashboardCharts({
                                                     <div>
                                                         <input
                                                             type="file"
-                                                            accept=".xlsx,.xls"
+                                                            accept=".xlsx,.xls,.csv"
                                                             onChange={handleExcelImport}
                                                             className="hidden"
                                                             id="excel-upload"

@@ -145,7 +145,24 @@ export default function SCTRPage() {
                         for (let i = 1; i <= Math.min(pdf.numPages, 100); i++) {
                             const page = await pdf.getPage(i);
                             const textContent = await page.getTextContent();
-                            const pageText = textContent.items.map((item: any) => item.str).join(" ");
+                            // Agrupar por coordenada Y para respetar las filas de tablas en PDF
+                            const rowsByY: { y: number; items: { x: number; str: string }[] }[] = [];
+                            for (const item of textContent.items as any[]) {
+                                const str = (item.str || '').trim();
+                                if (!str) continue;
+                                const x = item.transform ? item.transform[4] : 0;
+                                const y = item.transform ? item.transform[5] : 0;
+                                const existingRow = rowsByY.find(r => Math.abs(r.y - y) <= 3);
+                                if (existingRow) {
+                                    existingRow.items.push({ x, str });
+                                } else {
+                                    rowsByY.push({ y, items: [{ x, str }] });
+                                }
+                            }
+                            rowsByY.sort((a, b) => b.y - a.y);
+                            const pageText = rowsByY
+                                .map(row => row.items.sort((a, b) => a.x - b.x).map(it => it.str).join(' '))
+                                .join('\n');
                             fullText += pageText + "\n";
                         }
 
