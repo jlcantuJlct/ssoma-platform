@@ -1263,7 +1263,15 @@ const DEFAULT_INSPECTION_MODULES = [
         const matchesType = filterType === '' || item.inspectionType === filterType;
         const matchesZone = filterZone === '' || item.zone === filterZone;
         const matchesDate = filterDate === '' || item.date === filterDate;
-        const matchesArea = filterArea === 'Todas' || item.area === filterArea;
+        const itemAreaNorm = (item.area || '').trim().toLowerCase();
+        const inferredArea =
+            itemAreaNorm === 'salud' ? 'Salud' :
+            itemAreaNorm === 'medioambiente' || itemAreaNorm === 'medio ambiente' ? 'Medioambiente' :
+            itemAreaNorm === 'seguridad' ? 'Seguridad' :
+            /botiquin|cocina|comedor|topico|agua|alimento/i.test(item.inspectionType || '') ? 'Salud' :
+            /residuo|derrame|ambiental|pma/i.test(item.inspectionType || '') ? 'Medioambiente' :
+            'Seguridad';
+        const matchesArea = filterArea === 'Todas' || item.area === filterArea || inferredArea === filterArea;
 
         return matchesResponsible && matchesType && matchesZone && matchesDate && matchesArea;
     });

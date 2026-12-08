@@ -152,9 +152,10 @@ export default function TrainingSubprogramsSection({
 
         (prog.items || []).forEach(it => {
             for (let m = 0; m < 12; m++) {
-                totalsP[m] += it.programmed?.[m] || 0;
+                const pVal = Number(it.programmed?.[m]) || 0;
+                totalsP[m] += pVal;
                 const { count } = getItemExecutionData(it, m, subprogKey);
-                totalsE[m] += count;
+                totalsE[m] += pVal > 0 ? Math.min(count, pVal) : 0;
             }
         });
 
@@ -344,8 +345,9 @@ export default function TrainingSubprogramsSection({
 
                                 let totE = 0;
                                 for (let m = 0; m < 12; m++) {
+                                    const pVal = Number(programmedList[m]) || 0;
                                     const { count } = getItemExecutionData(it, m, subprogKey);
-                                    totE += count;
+                                    totE += pVal > 0 ? Math.min(count, pVal) : 0;
                                 }
 
                                 const pct = totP > 0 ? Math.min(100, Math.round((totE / totP) * 100)) : 0;

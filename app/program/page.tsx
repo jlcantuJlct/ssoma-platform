@@ -205,8 +205,8 @@ export default function ProgramPage() {
             const id = sheetMatch[1];
             return {
                 previewUrl: `https://drive.google.com/file/d/${id}/preview`,
-                downloadUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=pdf&fitw=true`,
-                openUrl: `https://docs.google.com/spreadsheets/d/${id}/export?format=pdf&fitw=true`
+                downloadUrl: `https://drive.google.com/uc?export=download&id=${id}`,
+                openUrl: clean
             };
         }
         const driveMatch = clean.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) ||
@@ -4556,7 +4556,7 @@ export default function ProgramPage() {
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition-colors"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
-                                    Abrir PDF
+                                    {recordPdfPreview.openUrl.includes('docs.google.com/spreadsheets') ? 'Abrir en Google Sheets' : 'Abrir Archivo'}
                                 </a>
                                 <a
                                     href={recordPdfPreview.downloadUrl}
@@ -4566,7 +4566,7 @@ export default function ProgramPage() {
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-colors"
                                 >
                                     <Download className="w-3.5 h-3.5" />
-                                    Descargar PDF
+                                    Descargar
                                 </a>
                                 <button
                                     type="button"

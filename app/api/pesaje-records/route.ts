@@ -175,26 +175,38 @@ export async function POST(req: NextRequest) {
         // MODO ARRAY (bulk upload)
         if (body.records && Array.isArray(body.records)) {
             let count = 0;
+            const insertedRecords: any[] = [];
             for (const r of body.records) {
-                await db.execute(
-                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files)
-                     VALUES (?, ?, ?, ?, ?, ?)`,
+                const res = await db.execute(
+                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files, workspace)
+                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
                     [
                         r.date || '',
                         r.wasteType || '',
                         Number(r.weight) || 0,
                         r.location || '',
                         r.category || '',
-                        JSON.stringify(r.files || [])
+                        JSON.stringify(r.files || []),
+                        workspace
                     ]
                 );
+                const newId = res.rows?.[0]?.id || res.rows?.[0]?.lastInsertRowid;
+                insertedRecords.push({
+                    id: newId,
+                    date: r.date || '',
+                    wasteType: r.wasteType || '',
+                    weight: Number(r.weight) || 0,
+                    location: r.location || '',
+                    category: r.category || '',
+                    files: r.files || []
+                });
                 count++;
             }
 
             // Backup tras carga masiva
             backupToDrive();
 
-            return NextResponse.json({ success: true, count });
+            return NextResponse.json({ success: true, count, records: insertedRecords });
         }
 
         return NextResponse.json({ success: false, error: 'Invalid payload' }, { status: 400 });

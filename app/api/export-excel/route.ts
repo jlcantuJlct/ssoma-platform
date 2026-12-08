@@ -1066,16 +1066,23 @@ export async function POST(req: Request) {
       if (fs.existsSync(templatePath)) {
         worksheet.getCell('A1').value = '';
         try {
+          const casaLogo = path.join(process.cwd(), 'public', 'casa_logo.png');
           const pngLogo = path.join(process.cwd(), 'public', 'templates', 'digital', 'official_casa_logo.png');
           const jpgLogo = path.join(process.cwd(), 'public', 'templates', 'digital', 'official_casa_logo.jpg');
-          const logoPath = fs.existsSync(pngLogo) ? pngLogo : jpgLogo;
+          const logoPath = fs.existsSync(pngLogo) ? pngLogo : (fs.existsSync(jpgLogo) ? jpgLogo : casaLogo);
           if (fs.existsSync(logoPath)) {
             const logoBuf = fs.readFileSync(logoPath);
             const ext = (logoBuf[0] === 0x89 && logoBuf[1] === 0x50) ? 'png' : 'jpeg';
             const logoId = workbook.addImage({ buffer: logoBuf as any, extension: ext });
-            worksheet.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 130, height: 45 } });
+            // twoCellAnchor en A1:A2 para máxima compatibilidad con Excel y Google Sheets
+            worksheet.addImage(logoId, {
+              tl: { col: 0.08, row: 0.08 },
+              br: { col: 0.92, row: 1.92 }
+            } as any);
           }
-        } catch(e) {}
+        } catch(e) {
+          console.error('Error insertando logo en Extintores:', e);
+        }
       }
       const extinguishers = data.extinguishers || [];
 
