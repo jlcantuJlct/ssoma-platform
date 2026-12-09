@@ -160,6 +160,37 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ success: true });
             }
 
+            if (body.action === 'BULK_UPDATE_DATE') {
+                const updates: Array<{ id: number; date: string }> = Array.isArray(body.updates)
+                    ? body.updates
+                    : Array.isArray(body.ids) && typeof body.newDate === 'string'
+                        ? body.ids.map((id: number) => ({ id, date: body.newDate }))
+                        : [];
+
+                if (updates.length === 0) {
+                    throw new Error('Faltan los registros o la nueva fecha para BULK_UPDATE_DATE');
+                }
+
+                const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+                let updatedCount = 0;
+
+                for (const item of updates) {
+                    if (!item.id || !item.date || !dateRegex.test(item.date)) {
+                        throw new Error(`Fecha o ID inválido en actualización masiva: ${JSON.stringify(item)}`);
+                    }
+                    await db.execute(
+                        `UPDATE pesaje_records SET date = ? WHERE id = ? AND workspace = ?`,
+                        [item.date, item.id, workspace]
+                    );
+                    updatedCount++;
+                }
+
+                // Backup en background
+                backupToDrive();
+
+                return NextResponse.json({ success: true, count: updatedCount });
+            }
+
             if (body.action === 'DELETE') {
                 const id = body.id || (body.record && body.record.id);
                 if (!id) throw new Error('Falta el ID para DELETE');

@@ -91,7 +91,30 @@ export default function WasteManagementPage() {
     const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
     const [entryLocation, setEntryLocation] = useState('');
     const [multiWeights, setMultiWeights] = useState<Record<string, string>>({});
-    const [editingId, setEditingId] = useState<number | null>(null);
+
+    // --- INDIVIDUAL EDIT MODAL STATE ---
+    const [editingRecord, setEditingRecord] = useState<{
+        id: number;
+        date: string;
+        wasteType: string;
+        weight: string;
+        location: string;
+        category: 'Peligroso' | 'No Peligroso' | 'RAEE';
+        files: string[];
+    } | null>(null);
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
+    const [isEditUploading, setIsEditUploading] = useState(false);
+
+    // --- BULK DATE CHANGE STATE ---
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [bulkDateTarget, setBulkDateTarget] = useState<{
+        label: string;
+        records: WasteWeightRecord[];
+    } | null>(null);
+    const [bulkDateMode, setBulkDateMode] = useState<'exact' | 'month'>('exact');
+    const [bulkExactDate, setBulkExactDate] = useState(new Date().toISOString().split('T')[0]);
+    const [bulkTargetMonth, setBulkTargetMonth] = useState(new Date().toISOString().substring(0, 7));
+    const [isBulkSaving, setIsBulkSaving] = useState(false);
     
     const [filterLocation, setFilterLocation] = useState('');
     const [filterDate, setFilterDate] = useState('');
@@ -509,96 +532,250 @@ export default function WasteManagementPage() {
             return;
         }
 
-        if (editingId) {
-            const oldRecord = records.find(r => r.id === editingId) || {} as WasteWeightRecord;
-            const label = Object.keys(multiWeights)[0] || oldRecord.wasteType;
-            const rawWeight = multiWeights[label];
-            const weight = rawWeight !== undefined && rawWeight !== '' ? Number(rawWeight) : Number(oldRecord.weight || 0);
-            const cat = WASTE_CATEGORIES.find(c => c.label === label);
+        const newEntries: WasteWeightRecord[] = [];
+        const relevantCategories = WASTE_CATEGORIES.filter(c => 
+            wasteTypeFilter === 'No Peligroso' ? c.type === 'No Peligroso' : c.type !== 'No Peligroso'
+        ).map(c => c.label);
 
-            const updatedRecord: WasteWeightRecord = {
-                ...oldRecord,
-                id: editingId,
-                date: entryDate,
-                wasteType: label,
-                weight,
-                location: entryLocation,
-                category: (cat?.type as any) || oldRecord.category || 'No Peligroso',
-                files: files.length > 0 ? files : (oldRecord.files || [])
-            };
-
-            try {
-                const res = await fetch('/api/pesaje-records', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'UPDATE', record: updatedRecord })
+        Object.entries(multiWeights).forEach(([label, weight]) => {
+            if (relevantCategories.includes(label) && Number(weight) > 0) {
+                const cat = WASTE_CATEGORIES.find(c => c.label === label);
+                newEntries.push({
+                    id: Date.now() + Math.random(),
+                    date: entryDate,
+                    wasteType: label,
+                    weight: Number(weight),
+                    location: entryLocation,
+                    category: (cat?.type as any) || 'No Peligroso',
+                    files: files
                 });
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'No se pudo actualizar el registro en la base de datos');
-                }
-                setRecords(prev => prev.map(rec => rec.id === editingId ? updatedRecord : rec));
-                setEditingId(null);
-                setMultiWeights({});
-                setFiles([]);
-                alert("✅ Registro actualizado correctamente.");
-            } catch (err: any) {
-                alert(`❌ Error al actualizar registro: ${err.message}`);
             }
+        });
+
+        if (newEntries.length === 0) {
+            alert("Ingresa al menos un peso en este panel.");
             return;
-        } else {
-            const newEntries: WasteWeightRecord[] = [];
-            const relevantCategories = WASTE_CATEGORIES.filter(c => 
-                wasteTypeFilter === 'No Peligroso' ? c.type === 'No Peligroso' : c.type !== 'No Peligroso'
-            ).map(c => c.label);
+        }
 
-            Object.entries(multiWeights).forEach(([label, weight]) => {
-                if (relevantCategories.includes(label) && Number(weight) > 0) {
-                    const cat = WASTE_CATEGORIES.find(c => c.label === label);
-                    newEntries.push({
-                        id: Date.now() + Math.random(),
-                        date: entryDate,
-                        wasteType: label,
-                        weight: Number(weight),
-                        location: entryLocation,
-                        category: (cat?.type as any) || 'No Peligroso',
-                        files: files
-                    });
+        setRecords(prev => [...newEntries, ...prev]);
+
+        // Sync CREATE to DB in background
+        newEntries.forEach(rec => {
+            fetch('/api/pesaje-records', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'CREATE', record: rec })
+            }).then(res => res.json()).then(data => {
+                if (data.success && data.id) {
+                    setRecords(curr => curr.map(r => r.id === rec.id ? { ...r, id: data.id } : r));
                 }
             });
+        });
 
-            if (newEntries.length === 0) {
-                alert("Ingresa al menos un peso en este panel.");
-                return;
-            }
-
-            setRecords(prev => [...newEntries, ...prev]);
-
-            // Sync CREATE to DB in background
-            newEntries.forEach(rec => {
-                fetch('/api/pesaje-records', {
-                    method: 'POST',
-                    body: JSON.stringify({ action: 'CREATE', record: rec })
-                }).then(res => res.json()).then(data => {
-                    if (data.success && data.id) {
-                        setRecords(curr => curr.map(r => r.id === rec.id ? { ...r, id: data.id } : r));
-                    }
-                });
-            });
-
-            alert("Pesajes registrados correctamente.");
-        }
+        alert("Pesajes registrados correctamente.");
 
         setMultiWeights({});
         setFiles([]);
     };
 
     const handleEdit = (record: WasteWeightRecord) => {
-        setEditingId(record.id);
-        setEntryDate(record.date);
-        setEntryLocation(record.location);
-        setMultiWeights({ [record.wasteType]: record.weight.toString() });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setEditingRecord({
+            id: record.id,
+            date: record.date || new Date().toISOString().split('T')[0],
+            wasteType: record.wasteType,
+            weight: String(record.weight ?? ''),
+            location: record.location || '',
+            category: record.category || 'No Peligroso',
+            files: Array.isArray(record.files) ? [...record.files] : [],
+        });
+    };
+
+    const handleEditFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!editingRecord) return;
+        const inputFiles = e.target.files;
+        if (!inputFiles || inputFiles.length === 0) return;
+
+        if (!editingRecord.location) {
+            alert("⚠️ Selecciona la Sede / Ubicación antes de subir evidencia.");
+            e.target.value = '';
+            return;
+        }
+
+        try {
+            setIsEditUploading(true);
+            const uploadedUrls: string[] = [];
+            for (const file of Array.from(inputFiles)) {
+                const url = await uploadEvidence(
+                    file,
+                    'PMA',
+                    `PESAJE_EDIT_${editingRecord.location.replace(/\s+/g, '_')}`,
+                    editingRecord.date,
+                    user?.name || 'S/N',
+                    'pma',
+                    'medio_ambiente',
+                    editingRecord.location,
+                    'Pesaje de Residuos'
+                );
+                uploadedUrls.push(url);
+            }
+            setEditingRecord(prev => prev ? { ...prev, files: [...prev.files, ...uploadedUrls] } : null);
+        } catch (err: any) {
+            alert(`❌ Error al subir evidencia: ${err.message}`);
+        } finally {
+            setIsEditUploading(false);
+            e.target.value = '';
+        }
+    };
+
+    const handleSaveEdit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingRecord) return;
+
+        if (!editingRecord.date) {
+            alert("⚠️ Ingresa una fecha válida.");
+            return;
+        }
+        if (!editingRecord.location) {
+            alert("⚠️ Selecciona una Sede / Ubicación.");
+            return;
+        }
+        const parsedWeight = Number(editingRecord.weight);
+        if (isNaN(parsedWeight) || parsedWeight <= 0) {
+            alert("⚠️ Ingresa un peso / cantidad mayor a 0.");
+            return;
+        }
+
+        const cat = WASTE_CATEGORIES.find(c => c.label === editingRecord.wasteType);
+        const updatedRecord: WasteWeightRecord = {
+            id: editingRecord.id,
+            date: editingRecord.date,
+            wasteType: editingRecord.wasteType,
+            weight: parsedWeight,
+            location: editingRecord.location,
+            category: (cat?.type as any) || editingRecord.category || 'No Peligroso',
+            files: editingRecord.files || [],
+        };
+
+        try {
+            setIsSavingEdit(true);
+            const res = await fetch('/api/pesaje-records', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'UPDATE', record: updatedRecord }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'No se pudo actualizar el registro en la base de datos');
+            }
+            setRecords(prev =>
+                prev
+                    .map(rec => (rec.id === updatedRecord.id ? updatedRecord : rec))
+                    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id)
+            );
+            setEditingRecord(null);
+            alert("✅ Registro actualizado correctamente.");
+        } catch (err: any) {
+            alert(`❌ Error al actualizar registro: ${err.message}`);
+        } finally {
+            setIsSavingEdit(false);
+        }
+    };
+
+    // --- BULK DATE CHANGE HANDLERS ---
+    const toggleSelectRecord = (id: number) => {
+        setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+    };
+
+    const allFilteredSelected = filteredRecords.length > 0 && filteredRecords.every(r => selectedIds.includes(r.id));
+
+    const toggleSelectAllFiltered = () => {
+        if (allFilteredSelected) {
+            const filteredSet = new Set(filteredRecords.map(r => r.id));
+            setSelectedIds(prev => prev.filter(id => !filteredSet.has(id)));
+        } else {
+            const merged = new Set([...selectedIds, ...filteredRecords.map(r => r.id)]);
+            setSelectedIds(Array.from(merged));
+        }
+    };
+
+    const openBulkDateModal = (targetRecords: WasteWeightRecord[], label: string) => {
+        if (!targetRecords || targetRecords.length === 0) return;
+        const firstDate = targetRecords[0]?.date || new Date().toISOString().split('T')[0];
+        setBulkDateTarget({ label, records: targetRecords });
+        setBulkDateMode('exact');
+        setBulkExactDate(firstDate);
+        setBulkTargetMonth(firstDate.length >= 7 ? firstDate.substring(0, 7) : new Date().toISOString().substring(0, 7));
+    };
+
+    const computeBulkDateUpdates = (targetRecords: WasteWeightRecord[]): Array<{ id: number; oldDate: string; date: string }> => {
+        if (bulkDateMode === 'exact') {
+            return targetRecords.map(r => ({ id: r.id, oldDate: r.date, date: bulkExactDate }));
+        }
+        const [yearStr, monthStr] = (bulkTargetMonth || '').split('-');
+        const yearNum = parseInt(yearStr, 10);
+        const monthNum = parseInt(monthStr, 10);
+        if (isNaN(yearNum) || isNaN(monthNum)) return [];
+        const maxDay = new Date(yearNum, monthNum, 0).getDate();
+        return targetRecords.map(r => {
+            const parts = (r.date || '').split('-');
+            const origDay = parseInt(parts[2] || '1', 10);
+            const safeDay = Math.min(isNaN(origDay) ? 1 : Math.max(1, origDay), maxDay);
+            const newDate = `${yearStr}-${monthStr}-${String(safeDay).padStart(2, '0')}`;
+            return { id: r.id, oldDate: r.date, date: newDate };
+        });
+    };
+
+    const handleConfirmBulkDate = async () => {
+        if (!bulkDateTarget) return;
+        if (bulkDateMode === 'exact' && !/^\d{4}-\d{2}-\d{2}$/.test(bulkExactDate)) {
+            alert("⚠️ Selecciona una fecha válida.");
+            return;
+        }
+        if (bulkDateMode === 'month' && !/^\d{4}-\d{2}$/.test(bulkTargetMonth)) {
+            alert("⚠️ Selecciona un mes y año válidos.");
+            return;
+        }
+
+        const updates = computeBulkDateUpdates(bulkDateTarget.records);
+        if (updates.length === 0) return;
+
+        try {
+            setIsBulkSaving(true);
+            const res = await fetch('/api/pesaje-records', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'BULK_UPDATE_DATE',
+                    updates: updates.map(u => ({ id: u.id, date: u.date })),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'No se pudieron actualizar las fechas');
+            }
+
+            const updateMap = new Map(updates.map(u => [u.id, u.date]));
+            const nextRecords = records
+                .map(r => (updateMap.has(r.id) ? { ...r, date: updateMap.get(r.id)! } : r))
+                .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id);
+
+            setRecords(nextRecords);
+            setSelectedIds(prev => prev.filter(id => !updateMap.has(id)));
+
+            if (filterMonth) {
+                const remainingInFilterMonth = nextRecords.filter(r => r.date && r.date.startsWith(filterMonth)).length;
+                if (remainingInFilterMonth === 0 && updates[0]?.date) {
+                    setFilterMonth(updates[0].date.substring(0, 7));
+                }
+            }
+
+            setBulkDateTarget(null);
+            alert(`✅ Se actualizó la fecha de ${data.count || updates.length} registro(s) correctamente.`);
+        } catch (err: any) {
+            alert(`❌ Error al cambiar fechas masivamente: ${err.message}`);
+        } finally {
+            setIsBulkSaving(false);
+        }
     };
 
     const handleDelete = async (id: number) => {
@@ -609,9 +786,11 @@ export default function WasteManagementPage() {
         }
         if (confirm("¿Eliminar este pesaje?")) {
             setRecords(prev => prev.filter(r => r.id !== id));
+            setSelectedIds(prev => prev.filter(x => x !== id));
             // Sync DELETE
             await fetch('/api/pesaje-records', {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'DELETE', id })
             });
         }
@@ -884,7 +1063,7 @@ export default function WasteManagementPage() {
                         
                         {/* LEFT: Aprovechables Form */}
                         <div className="xl:col-span-1 space-y-6">
-                            <div className={`bg-slate-900 border rounded-3xl p-6 shadow-xl transition-all ${editingId ? 'opacity-50 pointer-events-none' : 'border-emerald-500/30'}`}>
+                            <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-6 shadow-xl transition-all">
                                 <h3 className="text-emerald-400 font-black uppercase text-xs tracking-widest mb-6 flex items-center gap-2">
                                     <Plus size={16} /> Pesaje Aprovechables
                                 </h3>
@@ -1133,32 +1312,77 @@ export default function WasteManagementPage() {
                                                                 <FileSpreadsheet size={16} />
                                                             </div>
                                                             <div className="min-w-0">
-                                                                <p className="text-xs font-black text-white truncate">
-                                                                    F-SIG-031 — {m.monthLabel}
+                                                                <p className="text-xs font-black text-emerald-300 leading-tight">
+                                                                    {m.monthLabel}
                                                                 </p>
-                                                                <p className="text-[10px] text-slate-400 font-mono truncate">
+                                                                <p className="text-[10px] font-black text-white/90 leading-tight mt-0.5">
+                                                                    F-SIG-031
+                                                                </p>
+                                                                <p className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
                                                                     {m.count} reg. • <span className="text-emerald-400 font-bold">{m.totalWeight.toFixed(1)} kg</span>
                                                                 </p>
                                                             </div>
                                                         </button>
 
-                                                        <button
-                                                            type="button"
-                                                            disabled={isExportingThis}
-                                                            onClick={() => handleExportExcel({
-                                                                monthKey: m.monthKey,
-                                                                label: m.monthLabel,
-                                                                customRecords: m.records,
-                                                            })}
-                                                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-black uppercase flex items-center gap-1.5 transition-all shrink-0 disabled:opacity-50"
-                                                            title={`Descargar formato Excel F-SIG-031 de ${m.monthLabel}`}
-                                                        >
-                                                            {isExportingThis ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-                                                            Excel
-                                                        </button>
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openBulkDateModal(m.records, `${m.monthLabel} (${m.count} reg.)`)}
+                                                                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[10px] font-black uppercase flex items-center gap-1 transition-all"
+                                                                title={`Cambiar la fecha de todos los registros de ${m.monthLabel} de un golpe`}
+                                                            >
+                                                                <Calendar size={12} />
+                                                                Fecha
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                disabled={isExportingThis}
+                                                                onClick={() => handleExportExcel({
+                                                                    monthKey: m.monthKey,
+                                                                    label: m.monthLabel,
+                                                                    customRecords: m.records,
+                                                                })}
+                                                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-black uppercase flex items-center gap-1.5 transition-all disabled:opacity-50"
+                                                                title={`Descargar formato Excel F-SIG-031 de ${m.monthLabel}`}
+                                                            >
+                                                                {isExportingThis ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                                                                Excel
+                                                            </button>
+                                                        </div>
                                                     </div>
                                                 );
                                             })}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* BARRA DE ACCIÓN MASIVA (CHECKBOXES SELECCIONADOS) */}
+                                {selectedIds.length > 0 && (
+                                    <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2 text-xs font-black text-amber-300">
+                                            <CheckCircle2 size={16} />
+                                            <span>{selectedIds.length} {selectedIds.length === 1 ? 'registro seleccionado' : 'registros seleccionados'}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const chosen = records.filter(r => selectedIds.includes(r.id));
+                                                    openBulkDateModal(chosen, `${chosen.length} registros seleccionados`);
+                                                }}
+                                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg transition-all active:scale-95"
+                                            >
+                                                <Calendar size={14} />
+                                                Cambiar Fecha ({selectedIds.length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedIds([])}
+                                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-black uppercase transition-all"
+                                            >
+                                                Deseleccionar
+                                            </button>
                                         </div>
                                     </div>
                                 )}
@@ -1167,7 +1391,17 @@ export default function WasteManagementPage() {
                                     <table className="w-full text-left">
                                         <thead>
                                             <tr className="text-[10px] font-black text-slate-500 uppercase border-b border-slate-800 sticky top-0 bg-slate-900 z-10">
-                                                <th className="pb-3 pl-2 text-[9px] min-w-[100px]">Fecha</th>
+                                                <th className="pb-3 pl-2 pr-2 w-8">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={allFilteredSelected}
+                                                        onChange={toggleSelectAllFiltered}
+                                                        disabled={filteredRecords.length === 0}
+                                                        title="Seleccionar todos los registros visibles"
+                                                        className="w-3.5 h-3.5 accent-amber-500 rounded cursor-pointer"
+                                                    />
+                                                </th>
+                                                <th className="pb-3 pl-1 text-[9px] min-w-[100px]">Fecha</th>
                                                 <th className="pb-4">Residuo</th>
                                                 <th className="pb-4 text-right pr-3">Peso</th>
                                                 <th className="pb-4">Lugar</th>
@@ -1178,9 +1412,18 @@ export default function WasteManagementPage() {
                                         <tbody className="divide-y divide-slate-800">
                                             {filteredRecords.map(r => {
                                                 const catDef = WASTE_CATEGORIES.find(c => c.label === r.wasteType);
+                                                const isChecked = selectedIds.includes(r.id);
                                                 return (
-                                                    <tr key={r.id} className="group hover:bg-slate-800/30 transition-colors">
-                                                        <td className="py-4 pl-2 text-xs font-mono text-slate-400">{r.date}</td>
+                                                    <tr key={r.id} className={`group transition-colors ${isChecked ? 'bg-amber-500/10 hover:bg-amber-500/15' : 'hover:bg-slate-800/30'}`}>
+                                                        <td className="py-4 pl-2 pr-2">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isChecked}
+                                                                onChange={() => toggleSelectRecord(r.id)}
+                                                                className="w-3.5 h-3.5 accent-amber-500 rounded cursor-pointer"
+                                                            />
+                                                        </td>
+                                                        <td className="py-4 pl-1 text-xs font-mono text-slate-300">{r.date}</td>
                                                         <td className="py-4 text-xs font-bold text-white">{r.wasteType}</td>
                                                         <td className="py-4 text-right pr-3 text-xs font-mono font-black text-emerald-400 whitespace-nowrap">
                                                             {Number(r.weight).toFixed(1)} <span className="text-[9px] text-slate-500 font-normal">{catDef?.unit || 'kg'}</span>
@@ -1194,12 +1437,22 @@ export default function WasteManagementPage() {
                                                             ) : <span className="text-[10px] text-slate-700 italic">N/A</span>}
                                                         </td>
                                                         <td className="py-4 text-right pr-2">
-                                                            <div className="flex justify-end gap-2">
-                                                                <button onClick={() => handleEdit(r)} className="p-2 text-slate-600 hover:text-amber-400 transition-colors">
-                                                                    <Edit2 size={16} />
+                                                            <div className="flex justify-end gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleEdit(r)}
+                                                                    title="Editar registro completo (fecha, residuo, peso, lugar y evidencia)"
+                                                                    className="p-2 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                                                >
+                                                                    <Edit2 size={15} />
                                                                 </button>
-                                                                <button onClick={() => handleDelete(r.id)} className="p-2 text-slate-600 hover:text-red-400 transition-colors">
-                                                                    <Trash2 size={16} />
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDelete(r.id)}
+                                                                    title="Eliminar registro"
+                                                                    className="p-2 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                                                >
+                                                                    <Trash2 size={15} />
                                                                 </button>
                                                             </div>
                                                         </td>
@@ -1214,30 +1467,19 @@ export default function WasteManagementPage() {
 
                         {/* RIGHT: Peligrosos Form */}
                         <div className="xl:col-span-1 space-y-6">
-                            <div className={`bg-slate-900 border rounded-3xl p-6 shadow-xl transition-all ${editingId ? 'border-amber-500 ring-2' : 'border-red-500/30'}`}>
-                                <h3 className={`${editingId ? 'text-amber-500' : 'text-red-400'} font-black uppercase text-xs tracking-widest mb-6 flex items-center justify-between`}>
+                            <div className="bg-slate-900 border border-red-500/30 rounded-3xl p-6 shadow-xl transition-all">
+                                <h3 className="text-red-400 font-black uppercase text-xs tracking-widest mb-6 flex items-center justify-between">
                                     <span className="flex items-center gap-2">
-                                        {editingId ? <Edit2 size={16} /> : <AlertTriangle size={16} />} 
-                                        {editingId ? 'Modificando' : 'Pesaje Peligrosos'}
+                                        <AlertTriangle size={16} /> 
+                                        Pesaje Peligrosos
                                     </span>
-                                    {editingId && (
-                                        <button onClick={() => { setEditingId(null); setMultiWeights({}); }} className="text-[9px] bg-amber-500/10 px-2 py-1 rounded-lg">
-                                            CANCELAR
-                                        </button>
-                                    )}
                                 </h3>
 
                                 <form onSubmit={e => handleSubmit(e, 'Peligroso')} className="space-y-6">
                                     <div className="space-y-3">
-                                        {(editingId
-                                            ? WASTE_CATEGORIES.filter(c => {
-                                                const recordToEdit = records.find(r => r.id === editingId);
-                                                return c.label === recordToEdit?.wasteType;
-                                            })
-                                            : WASTE_CATEGORIES.filter(c => c.type !== 'No Peligroso')
-                                        ).map(cat => {
+                                        {WASTE_CATEGORIES.filter(c => c.type !== 'No Peligroso').map(cat => {
                                             return (
-                                                <div key={cat.id} className={`flex items-center justify-between gap-4 bg-slate-950 p-2 rounded-xl border border-slate-800 transition-colors ${editingId ? 'hover:border-amber-500/50' : 'hover:border-red-500/50'}`}>
+                                                <div key={cat.id} className="flex items-center justify-between gap-4 bg-slate-950 p-2 rounded-xl border border-slate-800 transition-colors hover:border-red-500/50">
                                                     <div className="flex-1">
                                                         <label className="text-[10px] font-bold text-slate-300 block leading-tight">{cat.label}</label>
                                                         <span className="text-[8px] text-slate-500 font-mono uppercase">{cat.unit}</span>
@@ -1248,7 +1490,7 @@ export default function WasteManagementPage() {
                                                         placeholder="0.0"
                                                         value={multiWeights[cat.label] || ''}
                                                         onChange={e => setMultiWeights({...multiWeights, [cat.label]: e.target.value})}
-                                                        className={`w-20 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono text-right outline-none ${editingId ? 'text-amber-400 focus:border-amber-500' : 'text-red-400 focus:border-red-500'}`}
+                                                        className="w-20 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono text-right outline-none text-red-400 focus:border-red-500"
                                                     />
                                                 </div>
                                             );
@@ -1263,8 +1505,8 @@ export default function WasteManagementPage() {
                                         </div>
                                     </div>
 
-                                    <button type="submit" disabled={isUploading} className={`w-full ${editingId ? 'bg-amber-600 hover:bg-amber-500' : 'bg-red-700 hover:bg-red-600'} text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2`}>
-                                        {isUploading ? "Subiendo..." : <><Save size={18} /> {editingId ? 'Guardar Cambios' : 'Guardar Peligrosos'}</>}
+                                    <button type="submit" disabled={isUploading} className="w-full bg-red-700 hover:bg-red-600 text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2">
+                                        {isUploading ? "Subiendo..." : <><Save size={18} /> Guardar Peligrosos</>}
                                     </button>
                                 </form>
                             </div>
@@ -1284,6 +1526,319 @@ export default function WasteManagementPage() {
                     </div>
                 </div>
             )}
+
+            {/* Individual Record Edit Modal */}
+            {editingRecord && (
+                <div className="fixed inset-0 z-[115] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" onClick={() => !isSavingEdit && !isEditUploading && setEditingRecord(null)}>
+                    <div className="bg-slate-900 border border-amber-500/40 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                        <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                                    <Edit2 size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-black text-white">Editar Registro de Residuo</h3>
+                                    <p className="text-[11px] text-slate-400">Modifica fecha, tipo, peso, sede o evidencia</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={isSavingEdit || isEditUploading}
+                                onClick={() => setEditingRecord(null)}
+                                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                                        <Calendar size={12} className="text-amber-400" /> Fecha
+                                    </label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={editingRecord.date}
+                                        onChange={e => setEditingRecord(prev => prev ? { ...prev, date: e.target.value } : null)}
+                                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-emerald-400 font-bold outline-none focus:border-amber-500"
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                                        <Scale size={12} className="text-emerald-400" />
+                                        Peso ({WASTE_CATEGORIES.find(c => c.label === editingRecord.wasteType)?.unit || 'kg'})
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        required
+                                        value={editingRecord.weight}
+                                        onChange={e => setEditingRecord(prev => prev ? { ...prev, weight: e.target.value } : null)}
+                                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white font-bold outline-none focus:border-amber-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Tipo de Residuo</label>
+                                <select
+                                    value={editingRecord.wasteType}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        const cat = WASTE_CATEGORIES.find(c => c.label === val);
+                                        setEditingRecord(prev => prev ? {
+                                            ...prev,
+                                            wasteType: val,
+                                            category: (cat?.type as any) || prev.category,
+                                        } : null);
+                                    }}
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none focus:border-amber-500"
+                                >
+                                    {!WASTE_CATEGORIES.some(c => c.label === editingRecord.wasteType) && editingRecord.wasteType && (
+                                        <option value={editingRecord.wasteType}>{editingRecord.wasteType}</option>
+                                    )}
+                                    {WASTE_CATEGORIES.map(c => (
+                                        <option key={c.id} value={c.label}>
+                                            {c.label} ({c.type} — {c.unit})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                                    <MapPin size={12} className="text-sky-400" /> Sede / Ubicación
+                                </label>
+                                <select
+                                    required
+                                    value={editingRecord.location}
+                                    onChange={e => setEditingRecord(prev => prev ? { ...prev, location: e.target.value } : null)}
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none focus:border-amber-500"
+                                >
+                                    <option value="">Seleccionar Sede...</option>
+                                    {editingRecord.location && !SSOMA_LOCATIONS.includes(editingRecord.location) && (
+                                        <option value={editingRecord.location}>{editingRecord.location}</option>
+                                    )}
+                                    {SSOMA_LOCATIONS.map(l => (
+                                        <option key={l} value={l}>{l}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* Evidencia */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                                        Evidencia ({editingRecord.files.length})
+                                    </label>
+                                    <label className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-black text-emerald-400 uppercase cursor-pointer flex items-center gap-1.5 transition-colors">
+                                        {isEditUploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                                        {isEditUploading ? 'Subiendo...' : 'Agregar archivo'}
+                                        <input
+                                            type="file"
+                                            multiple
+                                            disabled={isEditUploading}
+                                            onChange={handleEditFileUpload}
+                                            className="hidden"
+                                        />
+                                    </label>
+                                </div>
+
+                                {editingRecord.files.length > 0 ? (
+                                    <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                                        {editingRecord.files.map((fileUrl, idx) => (
+                                            <div key={idx} className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPreviewFile({ url: fileUrl, type: 'image' })}
+                                                    className="flex items-center gap-2 text-[11px] text-emerald-400 hover:text-emerald-300 truncate"
+                                                >
+                                                    <Eye size={13} className="shrink-0" />
+                                                    <span className="truncate">Evidencia #{idx + 1}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingRecord(prev => prev ? { ...prev, files: prev.files.filter((_, i) => i !== idx) } : null)}
+                                                    className="p-1 text-slate-500 hover:text-red-400 transition-colors"
+                                                    title="Quitar archivo"
+                                                >
+                                                    <X size={13} />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-[11px] text-slate-600 italic bg-slate-950/50 border border-slate-800/70 rounded-xl px-3 py-2">
+                                        Sin archivos adjuntos.
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={isSavingEdit || isEditUploading}
+                                    onClick={() => setEditingRecord(null)}
+                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black uppercase tracking-wider transition-all"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSavingEdit || isEditUploading}
+                                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
+                                >
+                                    {isSavingEdit ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                                    Guardar Cambios
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Bulk Date Change Modal */}
+            {bulkDateTarget && (() => {
+                const previewUpdates = computeBulkDateUpdates(bulkDateTarget.records);
+                return (
+                    <div className="fixed inset-0 z-[115] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" onClick={() => !isBulkSaving && setBulkDateTarget(null)}>
+                        <div className="bg-slate-900 border border-amber-500/40 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                            <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                                        <Calendar size={18} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base font-black text-white">Cambiar Fecha Masivamente</h3>
+                                        <p className="text-[11px] text-amber-300 font-bold">
+                                            {bulkDateTarget.label} — {bulkDateTarget.records.length} {bulkDateTarget.records.length === 1 ? 'registro' : 'registros'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={isBulkSaving}
+                                    onClick={() => setBulkDateTarget(null)}
+                                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+
+                            <div className="p-5 space-y-4">
+                                {/* Mode selector */}
+                                <div className="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                                    <button
+                                        type="button"
+                                        onClick={() => setBulkDateMode('exact')}
+                                        className={`py-2 px-3 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
+                                            bulkDateMode === 'exact'
+                                                ? 'bg-amber-500 text-slate-950 shadow'
+                                                : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        Fecha exacta (todos igual)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setBulkDateMode('month')}
+                                        className={`py-2 px-3 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
+                                            bulkDateMode === 'month'
+                                                ? 'bg-amber-500 text-slate-950 shadow'
+                                                : 'text-slate-400 hover:text-white'
+                                        }`}
+                                    >
+                                        Solo cambiar Mes / Año
+                                    </button>
+                                </div>
+
+                                {bulkDateMode === 'exact' ? (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                                            Nueva fecha para todos los registros:
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={bulkExactDate}
+                                            onChange={e => setBulkExactDate(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono text-amber-400 font-bold outline-none focus:border-amber-500"
+                                        />
+                                        <p className="text-[11px] text-slate-400">
+                                            Los {bulkDateTarget.records.length} registros pasarán a tener la fecha <span className="text-amber-300 font-mono font-bold">{bulkExactDate || '—'}</span>.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                                            Nuevo Mes y Año (conservando el día de cada registro):
+                                        </label>
+                                        <input
+                                            type="month"
+                                            value={bulkTargetMonth}
+                                            onChange={e => setBulkTargetMonth(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-mono text-amber-400 font-bold outline-none focus:border-amber-500"
+                                        />
+                                        <p className="text-[11px] text-slate-400">
+                                            Cada registro mantendrá su día original (ajustado si el mes tiene menos días).
+                                        </p>
+                                    </div>
+                                )}
+
+                                {/* Preview */}
+                                {previewUpdates.length > 0 && (
+                                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-1.5 max-h-40 overflow-y-auto">
+                                        <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">
+                                            Vista previa ({Math.min(previewUpdates.length, 6)} de {previewUpdates.length})
+                                        </p>
+                                        {previewUpdates.slice(0, 6).map(u => {
+                                            const rec = bulkDateTarget.records.find(r => r.id === u.id);
+                                            return (
+                                                <div key={u.id} className="flex items-center justify-between text-[11px] gap-2 py-0.5 border-b border-slate-800/50 last:border-0">
+                                                    <span className="text-slate-300 truncate">{rec?.wasteType}</span>
+                                                    <span className="font-mono shrink-0">
+                                                        <span className="text-slate-500 line-through">{u.oldDate}</span>
+                                                        <span className="text-slate-600 mx-1.5">→</span>
+                                                        <span className="text-emerald-400 font-bold">{u.date}</span>
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                        {previewUpdates.length > 6 && (
+                                            <p className="text-[10px] text-slate-500 italic pt-1">
+                                                ...y {previewUpdates.length - 6} registro(s) más.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+
+                                <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+                                    <button
+                                        type="button"
+                                        disabled={isBulkSaving}
+                                        onClick={() => setBulkDateTarget(null)}
+                                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black uppercase tracking-wider transition-all"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isBulkSaving || previewUpdates.length === 0}
+                                        onClick={handleConfirmBulkDate}
+                                        className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-lg transition-all disabled:opacity-50"
+                                    >
+                                        {isBulkSaving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                                        Aplicar a {bulkDateTarget.records.length} registro(s)
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* Excel Import Preview Modal */}
             {importPreview && (

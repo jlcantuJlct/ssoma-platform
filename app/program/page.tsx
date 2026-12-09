@@ -150,6 +150,7 @@ export default function ProgramPage() {
     const [brigadistaRecords, setBrigadistaRecords] = useState<any[]>([]);
     const [risstmaRecords, setRisstmaRecords] = useState<any[]>([]);
     const [reporteAcRecords, setReporteAcRecords] = useState<any[]>([]);
+    const [pesajeRecords, setPesajeRecords] = useState<any[]>([]);
     const [trainingSubprograms, setTrainingSubprograms] = useState<Record<string, TrainingSubprogram>>({
         subprog_seguridad: DEFAULT_SUBPROGRAM_CAP_SEGURIDAD,
         subprog_salud: DEFAULT_SUBPROGRAM_CAP_SALUD,
@@ -227,7 +228,95 @@ export default function ProgramPage() {
         };
     };
 
+    const [exportingPesajeKey, setExportingPesajeKey] = useState<string | null>(null);
+
+    const downloadPesajeExcel = async (rec: any) => {
+        const key = rec.monthKey || String(rec.id);
+        try {
+            setExportingPesajeKey(key);
+            const res = await fetch('/api/residuos-excel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'export',
+                    records: rec.pesajeItems || [],
+                    elaboradoPor: user?.name || 'SSOMA',
+                    actualizadoAl: rec.monthLabel || rec.date || new Date().toLocaleDateString('es-PE'),
+                    fileSuffix: (rec.monthLabel || rec.monthKey || 'Residuos').replace(/\s+/g, '_'),
+                    proyecto: user?.workspace || 'Red Vial 6',
+                }),
+            });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || 'No se pudo generar el archivo Excel F-SIG-031');
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const suffix = (rec.monthLabel || rec.monthKey || 'Residuos').replace(/\s+/g, '_');
+            a.download = `F-SIG-031_Control_Residuos_${suffix}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err: any) {
+            alert(`❌ Error al exportar Excel F-SIG-031: ${err.message}`);
+        } finally {
+            setExportingPesajeKey(null);
+        }
+    };
+
     const openRecordInPdfViewer = (rec: any, rawUrl?: string) => {
+        if (rec._type === 'PESAJE' && Array.isArray(rec.pesajeItems)) {
+            const title = `F-SIG-031 — Control de Residuos Sólidos (${rec.monthLabel || rec.date || ''})`;
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            doc.setFillColor(15, 23, 42);
+            doc.rect(0, 0, 210, 26, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            doc.text('FORMATO F-SIG-031 — CONTROL DE RESIDUOS SÓLIDOS', 14, 11);
+            doc.setFontSize(8.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Periodo: ${rec.monthLabel || '-'}   |   Proyecto: ${user?.workspace || 'Red Vial 6'}   |   Registros: ${rec.pesajeItems.length}`, 14, 19);
+
+            const bodyRows = rec.pesajeItems.map((it: any) => {
+                const unit = String(it.wasteType || '').toUpperCase().includes('LIQUIDO') ? 'cilindro' : 'kg';
+                return [
+                    it.date || '-',
+                    it.wasteType || '-',
+                    it.category || 'No Peligroso',
+                    `${Number(it.weight || 0).toFixed(2)} ${unit}`,
+                    it.location || '-'
+                ];
+            });
+            bodyRows.push([
+                'TOTAL',
+                `${rec.pesajeItems.length} registros`,
+                '',
+                `${Number(rec.totalWeight || 0).toFixed(2)} kg/u`,
+                ''
+            ]);
+
+            autoTable(doc, {
+                head: [['Fecha', 'Tipo de Residuo', 'Categoría', 'Cantidad', 'Sede / Ubicación']],
+                body: bodyRows,
+                startY: 32,
+                theme: 'grid',
+                styles: { fontSize: 8.5, cellPadding: 2.5 },
+                headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold' },
+            });
+
+            const blob = doc.output('blob');
+            if (recordPdfPreview?.isBlob && recordPdfPreview.url) {
+                window.URL.revokeObjectURL(recordPdfPreview.url);
+            }
+            const blobUrl = window.URL.createObjectURL(blob);
+            setRecordPdfPreview({ url: blobUrl, downloadUrl: blobUrl, openUrl: blobUrl, title, isBlob: true });
+            return;
+        }
+
         const title = `${rec.inspectionType || rec.inspection_type || rec.activity || selectedRecords?.activity || 'Registro'} — ${rec.date || ''}`;
         if (rawUrl && String(rawUrl).trim().length > 5 && !String(rawUrl).includes('Registrado en Formato Oficial')) {
             const { previewUrl, downloadUrl, openUrl } = getPdfUrlsFromRaw(rawUrl);
@@ -512,6 +601,13 @@ export default function ProgramPage() {
                 const racRes = await fetch(`/api/reporte-ac-records?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
                 const racData = await racRes.json();
                 if (racData.success) setReporteAcRecords(racData.records);
+
+                // 13. Load Pesaje de Residuos (F-SIG-031) from cloud
+                const pesajeRes = await fetch(`/api/pesaje-records?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
+                const pesajeData = await pesajeRes.json();
+                if (pesajeData.success && Array.isArray(pesajeData.records)) {
+                    setPesajeRecords(pesajeData.records);
+                }
 
                 const subprogRes = await fetch(`/api/training-subprograms?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
                 const subprogData = await subprogRes.json();
@@ -1607,6 +1703,58 @@ export default function ProgramPage() {
             }
         }
 
+        // 13. Map Pesaje de Residuos (F-SIG-031) -> OBJ 07 (Control de segregación, acopio temporal, manifiestos y disposición final de residuos sólidos)
+        if (targetObjId === 'obj7' && pesajeRecords.length > 0) {
+            for (const areaKey in grouped) {
+                const resRowKey = Object.keys(grouped[areaKey]).find(k => {
+                    const l = k.toLowerCase();
+                    return l.includes('residuos') || l.includes('segregaci') || l.includes('acopio') || l.includes('manifiestos');
+                });
+                if (!resRowKey) continue;
+
+                for (let m = 0; m < 12; m++) {
+                    const monthPesajes = pesajeRecords.filter(r => getMonthFromStr(r.date) === m);
+                    if (monthPesajes.length === 0) continue;
+
+                    const FULL_MONTH_NAMES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+                    const totalWeight = monthPesajes.reduce((sum, r) => sum + (Number(r.weight) || 0), 0);
+                    const locations = Array.from(new Set(monthPesajes.map(r => r.location).filter(Boolean)));
+                    const sortedDates = monthPesajes.map(r => r.date).filter(Boolean).sort();
+                    const latestDate = sortedDates[sortedDates.length - 1] || `2026-${String(m + 1).padStart(2, '0')}-15`;
+                    const yearStr = latestDate.substring(0, 4) || '2026';
+                    const monthKey = `${yearStr}-${String(m + 1).padStart(2, '0')}`;
+                    const monthLabel = `${FULL_MONTH_NAMES[m]} ${yearStr}`;
+                    const summaryDetails = monthPesajes
+                        .map(r => `${r.wasteType}: ${Number(r.weight).toFixed(1)}`)
+                        .join(' | ');
+
+                    if (!grouped[areaKey][resRowKey].executionRecords[m]) {
+                        grouped[areaKey][resRowKey].executionRecords[m] = [];
+                    }
+                    grouped[areaKey][resRowKey].executionRecords[m].push({
+                        id: `pesaje-f-sig-031-${m}`,
+                        _type: 'PESAJE',
+                        monthKey,
+                        monthLabel,
+                        totalWeight,
+                        recordCount: monthPesajes.length,
+                        pesajeItems: monthPesajes,
+                        inspection_type: `F-SIG-031 — ${monthLabel}`,
+                        activity: `F-SIG-031 — Control de Residuos Sólidos (${monthLabel})`,
+                        responsible: `F-SIG-031 — ${monthLabel}`,
+                        date: latestDate,
+                        location: locations.join(', ') || 'Red Vial 6',
+                        area: 'MEDIO AMBIENTE',
+                        status: 'Ejecutado',
+                        observations: `Registros del Panel de Control de Residuos (${monthLabel}): ${summaryDetails}`,
+                        evidence_pdf: 'Registrado en Formato Oficial F-SIG-031'
+                    });
+
+                    grouped[areaKey][resRowKey].executed[m] = Math.max(grouped[areaKey][resRowKey].executed[m] || 0, 1);
+                }
+            }
+        }
+
         return grouped;
     };
 
@@ -1832,7 +1980,7 @@ export default function ProgramPage() {
             allActivities: allActivitiesList
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedMonitorMonths, programData, executedInspections, hhcRecords, evidenceRecords, pmaRecords, atsRecords, petarRecords, detourRecords, simulacroRecords, brigadistaRecords, risstmaRecords, reporteAcRecords]);
+    }, [selectedMonitorMonths, programData, executedInspections, hhcRecords, evidenceRecords, pmaRecords, atsRecords, petarRecords, detourRecords, simulacroRecords, brigadistaRecords, risstmaRecords, reporteAcRecords, pesajeRecords]);
 
     const sidebarTotals = useMemo(() => {
         const totals: Record<string, { p: number, e: number }> = {};
@@ -3925,7 +4073,103 @@ export default function ProgramPage() {
                         </div>
                         
                         <div className="flex-1 overflow-y-auto p-6 space-y-4 scrollbar-thin scrollbar-thumb-slate-700">
-                            {selectedRecords.records.map((rec, ri) => (
+                            {selectedRecords.records.map((rec, ri) => {
+                                if (rec._type === 'PESAJE') {
+                                    const items: any[] = Array.isArray(rec.pesajeItems) ? rec.pesajeItems : [];
+                                    const isExportingThis = exportingPesajeKey === (rec.monthKey || String(rec.id));
+                                    return (
+                                        <div key={ri} className="bg-slate-950/70 border border-emerald-500/30 rounded-2xl overflow-hidden shadow-lg">
+                                            {/* Header F-SIG-031 */}
+                                            <div className="p-4 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3 bg-emerald-500/5">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                                                        <FileSpreadsheet size={20} />
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-sm font-black text-emerald-300 leading-tight">
+                                                            {rec.monthLabel || rec.date} — Formato Oficial F-SIG-031
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                                                            {items.length} {items.length === 1 ? 'registro' : 'registros'} • <span className="text-emerald-400 font-bold">{Number(rec.totalWeight || 0).toFixed(1)} kg/u</span> • {rec.location}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        disabled={isExportingThis}
+                                                        onClick={() => downloadPesajeExcel(rec)}
+                                                        className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[11px] font-black uppercase tracking-wider shadow-lg transition-all disabled:opacity-50"
+                                                        title="Descargar formato oficial Excel F-SIG-031 de este mes"
+                                                    >
+                                                        {isExportingThis ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                                                        Excel F-SIG-031
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openRecordInPdfViewer(rec)}
+                                                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-emerald-400 rounded-xl text-[10px] font-black uppercase border border-emerald-500/25 transition-all"
+                                                        title="Ver reporte F-SIG-031 en PDF"
+                                                    >
+                                                        <FileText size={13} />
+                                                        Ver PDF
+                                                    </button>
+                                                    <a
+                                                        href="/residuos"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-sky-400 rounded-xl text-[10px] font-black uppercase border border-sky-500/25 transition-all"
+                                                        title="Abrir Panel de Control de Residuos"
+                                                    >
+                                                        <ExternalLink size={13} />
+                                                        Panel Residuos
+                                                    </a>
+                                                </div>
+                                            </div>
+
+                                            {/* Tabla detallada de registros del mes */}
+                                            <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                                                <table className="w-full text-left border-collapse">
+                                                    <thead>
+                                                        <tr className="text-[10px] font-black text-slate-500 uppercase border-b border-slate-800 bg-slate-900/80 sticky top-0">
+                                                            <th className="py-2.5 px-4">Fecha</th>
+                                                            <th className="py-2.5 px-3">Tipo de Residuo</th>
+                                                            <th className="py-2.5 px-3">Categoría</th>
+                                                            <th className="py-2.5 px-3 text-right">Cantidad</th>
+                                                            <th className="py-2.5 px-4">Sede</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-800/70">
+                                                        {items.map((it: any, idx: number) => {
+                                                            const isPel = it.category !== 'No Peligroso';
+                                                            const unit = String(it.wasteType || '').toUpperCase().includes('LIQUIDO') ? 'cilindro' : 'kg';
+                                                            return (
+                                                                <tr key={it.id || idx} className="hover:bg-slate-800/30 transition-colors">
+                                                                    <td className="py-2.5 px-4 text-xs font-mono text-slate-400 whitespace-nowrap">{it.date}</td>
+                                                                    <td className="py-2.5 px-3 text-xs font-bold text-white">{it.wasteType}</td>
+                                                                    <td className="py-2.5 px-3">
+                                                                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                                                                            isPel
+                                                                                ? 'bg-red-500/10 text-red-400 border-red-500/30'
+                                                                                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                                                        }`}>
+                                                                            {isPel ? 'Peligroso' : 'Aprovechable'}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td className="py-2.5 px-3 text-right text-xs font-mono font-black text-emerald-400 whitespace-nowrap">
+                                                                        {Number(it.weight || 0).toFixed(2)} <span className="text-[10px] text-slate-500 font-normal">{unit}</span>
+                                                                    </td>
+                                                                    <td className="py-2.5 px-4 text-xs text-slate-400">{it.location}</td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                                return (
                                 <div key={ri} className="space-y-3">
                                     <div className="bg-slate-950/50 border border-slate-800 rounded-2xl p-4 flex items-center justify-between group hover:border-blue-500/50 transition-colors">
                                     <div className="flex items-center gap-4">
@@ -4527,7 +4771,8 @@ export default function ProgramPage() {
                                         return null;
                                     })()}
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                         
                         <div className="p-4 bg-slate-950 text-center border-t border-slate-800">
