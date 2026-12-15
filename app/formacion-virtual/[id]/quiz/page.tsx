@@ -70,6 +70,7 @@ export default function QuizPage({ params }: { params: { id: string } }) {
                     userName,
                     userDni: sessionStorage.getItem('vt_user_dni'),
                     userPosition: sessionStorage.getItem('vt_user_role'),
+                    userSignature: sessionStorage.getItem('vt_user_signature') || '',
                     answers
                 })
             });

@@ -2,21 +2,40 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Printer, ChevronLeft, CheckCircle, XCircle, RotateCcw } from "lucide-react";
+import { Printer, ChevronLeft, CheckCircle, XCircle, RotateCcw, MessageCircle, Mail, FileText, ShieldCheck } from "lucide-react";
+import { generatePrOp010Pdf, isConduccionSeguraTraining } from "@/lib/generatePrOp010Pdf";
+import LicenciaInternaModal from "@/components/LicenciaInternaModal";
 
 export default function QuizResultPage({ params }: { params: { id: string } }) {
     const router = useRouter();
     const [result, setResult] = useState<any>(null);
     const [userName, setUserName] = useState("");
+    const [userDni, setUserDni] = useState("");
+    const [userRole, setUserRole] = useState("");
+    const [userPhone, setUserPhone] = useState("");
+    const [userEmail, setUserEmail] = useState("");
+    const [userSignature, setUserSignature] = useState("");
+    const [trainingTitle, setTrainingTitle] = useState("");
+    const [exportingPdf, setExportingPdf] = useState(false);
+    const [showLicenseModal, setShowLicenseModal] = useState(false);
 
     useEffect(() => {
         const name = sessionStorage.getItem("vt_user_name");
         const dni = sessionStorage.getItem("vt_user_dni");
+        const role = sessionStorage.getItem("vt_user_role") || "";
+        const phone = sessionStorage.getItem("vt_user_phone") || "";
+        const email = sessionStorage.getItem("vt_user_email") || "";
+        const signature = sessionStorage.getItem("vt_user_signature") || "";
         if (!name || !dni) {
             router.push("/formacion-virtual");
             return;
         }
         setUserName(`${dni} - ${name}`);
+        setUserDni(dni);
+        setUserRole(role);
+        setUserPhone(phone);
+        setUserEmail(email);
+        setUserSignature(signature);
 
         const saved = sessionStorage.getItem(`vt_last_result_${params.id}`);
         if (saved) {
@@ -24,10 +43,115 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
         } else {
             router.push(`/formacion-virtual/${params.id}/watch`);
         }
+
+        fetch(`/api/virtual-training/${params.id}`)
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success && d.training?.title) {
+                    setTrainingTitle(d.training.title);
+                }
+            })
+            .catch(() => {});
     }, [params.id]);
 
     const handlePrint = () => {
         window.print();
+    };
+
+    const handleExportPrOp010 = async () => {
+        if (!result) return;
+        setExportingPdf(true);
+        try {
+            let logoDataUrl: string | null = null;
+            let ssomaSignatureDataUrl: string | null = null;
+            try {
+                const logoRes = await fetch('/api/virtual-training/result-detail?logoOnly=1');
+                const logoJson = await logoRes.json();
+                if (logoJson.success) {
+                    logoDataUrl = logoJson.logoDataUrl || null;
+                    ssomaSignatureDataUrl = logoJson.ssomaSignatureDataUrl || null;
+                }
+            } catch (e) {}
+
+            generatePrOp010Pdf(
+                {
+                    training_title: trainingTitle,
+                    user_name: userName,
+                    user_dni: userDni,
+                    user_position: userRole,
+                    user_signature: userSignature,
+                    workspace: 'RED VIAL 6',
+                    score: result.score,
+                    passed: result.passed,
+                    created_at: new Date().toISOString(),
+                    questions: (result.questions || []).map((q: any) => ({
+                        ...q,
+                        selectedOptionId: result.answers?.[q.id] ?? null,
+                    })),
+                },
+                logoDataUrl,
+                ssomaSignatureDataUrl
+            );
+        } finally {
+            setExportingPdf(false);
+        }
+    };
+
+    const buildResultSummary = () => {
+        const fecha = new Date().toLocaleDateString('es-PE');
+        const totalQuestions = result?.questions?.length || 10;
+        const correctCount = (result?.questions || []).filter((q: any) => {
+            const selectedId = result.answers?.[q.id];
+            const correctOpt = q.options?.find((o: any) => o.is_correct === true || o.is_correct == 1);
+            return selectedId != null && correctOpt && selectedId == correctOpt.id;
+        }).length;
+
+        return { fecha, totalQuestions, correctCount };
+    };
+
+    const handleShareWhatsApp = () => {
+        if (!result) return;
+        const { fecha, totalQuestions, correctCount } = buildResultSummary();
+
+        const lines = [
+            `*CONSTANCIA DE EVALUACIÓN - SCHOOL SSOMA*`,
+            `👤 *Participante:* ${userName}`,
+            ...(userRole ? [`💼 *Puesto / Área:* ${userRole}`] : []),
+            `📅 *Fecha:* ${fecha}`,
+            `📊 *Nota obtenida:* ${result.score} / 20 (${correctCount}/${totalQuestions} correctas)`,
+            `${result.passed ? '✅' : '❌'} *Estado:* ${result.passed ? 'APROBADO (SATISFACTORIO)' : 'DESAPROBADO (REQUIERE REINTENTO)'}`,
+        ];
+
+        const cleanDigits = userPhone.replace(/[^0-9]/g, '');
+        const waPhone = cleanDigits.length === 9 ? `51${cleanDigits}` : cleanDigits;
+        const whatsappUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
+        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+        if (result.passed) {
+            setShowLicenseModal(true);
+        }
+    };
+
+    const handleShareEmail = () => {
+        if (!result) return;
+        const { fecha, totalQuestions, correctCount } = buildResultSummary();
+
+        const subject = `Constancia de Evaluación SCHOOL SSOMA - ${userName}`;
+        const bodyLines = [
+            `CONSTANCIA DE EVALUACIÓN - SCHOOL SSOMA`,
+            ``,
+            `Participante: ${userName}`,
+            ...(userRole ? [`Puesto / Área: ${userRole}`] : []),
+            ...(userPhone ? [`Celular: ${userPhone}`] : []),
+            `Fecha: ${fecha}`,
+            `Nota obtenida: ${result.score} / 20 (${correctCount}/${totalQuestions} correctas)`,
+            `Estado: ${result.passed ? 'APROBADO (SATISFACTORIO)' : 'DESAPROBADO (REQUIERE REINTENTO)'}`,
+        ];
+
+        const mailtoUrl = `mailto:${encodeURIComponent(userEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
+        window.location.href = mailtoUrl;
+        if (result.passed) {
+            setShowLicenseModal(true);
+        }
     };
 
     if (!result) return null;
@@ -39,13 +163,46 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                 <button onClick={() => router.push("/formacion-virtual")} className="flex items-center text-slate-500 hover:text-slate-800 font-medium">
                     <ChevronLeft className="w-5 h-5 mr-1" /> Volver al Inicio
                 </button>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                     {!result.passed && (
                         <button 
                             onClick={() => router.push(`/formacion-virtual/${params.id}/watch`)}
                             className="flex items-center bg-amber-500 text-white px-4 py-2 rounded-lg font-bold hover:bg-amber-600 transition-colors"
                         >
                             <RotateCcw className="w-4 h-4 mr-2" /> Reintentar
+                        </button>
+                    )}
+                    <button 
+                        onClick={handleShareWhatsApp}
+                        className="flex items-center bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition-colors"
+                    >
+                        <MessageCircle className="w-4 h-4 mr-2" /> Compartir por WhatsApp
+                    </button>
+                    <button 
+                        onClick={handleShareEmail}
+                        className="flex items-center bg-sky-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-sky-700 transition-colors"
+                    >
+                        <Mail className="w-4 h-4 mr-2" /> Enviar por Correo
+                    </button>
+                    <button
+                        onClick={() => result.passed && setShowLicenseModal(true)}
+                        disabled={!result.passed}
+                        title={result.passed ? "Registrar datos, foto y QR de licencia interna" : "Se activa al aprobar el examen"}
+                        className={`flex items-center px-4 py-2 rounded-lg font-bold transition-colors ${
+                            result.passed
+                                ? "bg-violet-600 text-white hover:bg-violet-700"
+                                : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                        }`}
+                    >
+                        <ShieldCheck className="w-4 h-4 mr-2" /> Datos de la Licencia
+                    </button>
+                    {isConduccionSeguraTraining(trainingTitle) && (
+                        <button
+                            onClick={handleExportPrOp010}
+                            disabled={exportingPdf}
+                            className="flex items-center bg-rose-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-rose-700 transition-colors disabled:opacity-50"
+                        >
+                            <FileText className="w-4 h-4 mr-2" /> {exportingPdf ? 'Generando...' : 'PDF PR-OP-010'}
                         </button>
                     )}
                     <button 
@@ -123,31 +280,47 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                         <div className="space-y-6">
                             {result.questions.map((q: any, i: number) => {
                                 const selectedOptionId = result.answers[q.id];
-                                const selectedOption = q.options.find((o: any) => o.id === selectedOptionId);
-                                const correctOption = q.options.find((o: any) => o.is_correct || o.is_correct == 1);
-                                const isWrong = !result.passed && selectedOption && correctOption && selectedOption.id !== correctOption.id;
+                                const selectedOption = q.options.find((o: any) => o.id == selectedOptionId);
+                                const correctOption = q.options.find((o: any) => o.is_correct === true || o.is_correct == 1);
+                                const isCorrect = Boolean(selectedOption && correctOption && selectedOption.id == correctOption.id);
+                                const isWrong = !isCorrect;
                                 
                                 return (
-                                    <div key={q.id} className="bg-white p-5 rounded-xl border border-slate-200 print:border-none print:p-0 print:mb-4 print:break-inside-avoid">
-                                        <div className="font-bold text-slate-800 mb-3 flex items-start">
-                                            <span className="mr-2 text-indigo-600">{i + 1}.</span>
-                                            {q.question_text}
+                                    <div key={q.id} className={`bg-white p-5 rounded-xl border-2 print:border-none print:p-0 print:mb-4 print:break-inside-avoid ${isWrong ? 'border-red-200 bg-red-50/20' : 'border-green-200 bg-green-50/10'}`}>
+                                        <div className="flex items-start justify-between gap-3 mb-3">
+                                            <div className="font-bold text-slate-800 flex items-start">
+                                                <span className="mr-2 text-indigo-600">{i + 1}.</span>
+                                                <span>{q.question_text}</span>
+                                            </div>
+                                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${isWrong ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                                {isWrong ? (
+                                                    <>
+                                                        <XCircle className="w-3.5 h-3.5" />
+                                                        Incorrecta
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <CheckCircle className="w-3.5 h-3.5" />
+                                                        Correcta
+                                                    </>
+                                                )}
+                                            </span>
                                         </div>
                                         <div className="pl-6 space-y-2">
-                                            <div className="flex items-start text-sm">
-                                                <span className={`font-bold w-24 uppercase text-xs tracking-wider ${isWrong ? 'text-red-500' : 'text-slate-500'}`}>
+                                            <div className="flex items-start text-sm gap-2">
+                                                <span className={`font-bold w-28 shrink-0 uppercase text-xs tracking-wider pt-1 ${isWrong ? 'text-red-600' : 'text-green-700'}`}>
                                                     Tu Respuesta:
                                                 </span>
-                                                <span className={`font-medium px-3 py-1 rounded-md print:bg-transparent print:p-0 ${isWrong ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
+                                                <span className={`font-medium px-3 py-1 rounded-md print:bg-transparent print:p-0 ${isWrong ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
                                                     {selectedOption ? selectedOption.option_text : "No respondida"}
                                                 </span>
                                             </div>
                                             {isWrong && correctOption && (
-                                                <div className="flex items-start text-sm print:hidden">
-                                                    <span className="font-bold text-green-600 w-24 uppercase text-xs tracking-wider">
+                                                <div className="flex items-start text-sm gap-2">
+                                                    <span className="font-bold text-green-700 w-28 shrink-0 uppercase text-xs tracking-wider pt-1">
                                                         Correcta:
                                                     </span>
-                                                    <span className="font-medium bg-green-100 text-green-800 px-3 py-1 rounded-md">
+                                                    <span className="font-semibold bg-green-100 text-green-900 px-3 py-1 rounded-md border border-green-200 print:bg-transparent print:border-none print:p-0">
                                                         {correctOption.option_text}
                                                     </span>
                                                 </div>
@@ -174,6 +347,14 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                     </div>
                 </div>
             </main>
+
+            <LicenciaInternaModal
+                isOpen={showLicenseModal}
+                onClose={() => setShowLicenseModal(false)}
+                defaultName={userName}
+                defaultDni={userDni}
+                defaultRole={userRole}
+            />
         </div>
     );
 }

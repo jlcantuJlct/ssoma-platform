@@ -1,15 +1,21 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
+import { getRequestWorkspace } from '@/lib/workspace';
 
 export async function POST(req: NextRequest) {
     try {
         // answers es un objeto { questionId: optionId }
-        const { trainingId, userName, userDni, userPosition, answers } = await req.json();
+        const { trainingId, userName, userDni, userPosition, userSignature, answers } = await req.json();
+        const workspace = getRequestWorkspace(req);
 
         if (!trainingId || !userName || !answers) {
             return NextResponse.json({ success: false, error: 'Faltan datos' }, { status: 400 });
         }
+
+        // Asegurar columna user_signature en virtual_training_results
+        try { await db.execute('ALTER TABLE virtual_training_results ADD COLUMN user_signature TEXT'); } catch (e) {}
+        try { await db.execute("ALTER TABLE virtual_training_results ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch (e) {}
 
         // Obtener las respuestas correctas de la base de datos
         const options = await db.fetchAll('SELECT o.* FROM virtual_training_options o JOIN virtual_training_questions q ON o.question_id = q.id WHERE q.training_id = ?', [trainingId]);
@@ -19,7 +25,7 @@ export async function POST(req: NextRequest) {
 
         // Evaluamos las respuestas
         for (const [qId, optId] of Object.entries(answers)) {
-            const correctOpt = options.find((o: any) => o.question_id == qId && o.is_correct == true || o.is_correct == 1);
+            const correctOpt = options.find((o: any) => o.question_id == qId && (o.is_correct == true || o.is_correct == 1));
             if (correctOpt && correctOpt.id == optId) {
                 correctCount++;
             }
@@ -32,8 +38,8 @@ export async function POST(req: NextRequest) {
 
         // Guardar el resultado
         await db.execute(
-            'INSERT INTO virtual_training_results (training_id, user_name, user_dni, user_position, score, passed, selected_options) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [trainingId, userName, userDni, userPosition, score, passed ? 1 : 0, JSON.stringify(answers)]
+            'INSERT INTO virtual_training_results (training_id, user_name, user_dni, user_position, user_signature, score, passed, selected_options, workspace) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [trainingId, userName, userDni, userPosition, userSignature || '', score, passed ? 1 : 0, JSON.stringify(answers), workspace]
         );
 
         return NextResponse.json({ success: true, score, passed });

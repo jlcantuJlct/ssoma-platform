@@ -2,15 +2,26 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 
+function normalizeStr(val: string): string {
+    return (val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 export async function POST(req: NextRequest) {
     try {
-        const { fullName } = await req.json();
+        const { fullName, dni } = await req.json();
         
         if (!fullName) {
             return NextResponse.json({ success: false, error: 'Debe ingresar su nombre' }, { status: 400 });
         }
 
-        const inputName = fullName.toUpperCase().trim();
+        const inputName = normalizeStr(fullName);
+        const inputWords = inputName.split(' ').filter((w) => w.length >= 2);
+        const cleanDni = String(dni || '').replace(/[^0-9]/g, '').trim();
 
         // Extraer todos los nombres válidos del SCTR
         const records = await db.fetchAll('SELECT personnel_list FROM sctr_monthly_records ORDER BY id DESC LIMIT 5');
@@ -19,11 +30,26 @@ export async function POST(req: NextRequest) {
 
         for (const r of records) {
             if (!r.personnel_list) continue;
-            const text = r.personnel_list.toUpperCase();
+            const rawText = String(r.personnel_list);
+            const normText = normalizeStr(rawText);
             
-            if (text.includes(inputName)) {
+            // 1. Coincidencia directa o por DNI
+            if (normText.includes(inputName) || (cleanDni.length === 8 && rawText.includes(cleanDni))) {
                 found = true;
                 break;
+            }
+
+            // 2. Coincidencia sin importar el orden de nombres y apellidos en la misma línea
+            if (inputWords.length >= 2) {
+                const lines = rawText.split(/\r?\n/);
+                for (const line of lines) {
+                    const normLine = normalizeStr(line);
+                    if (inputWords.every((w) => normLine.includes(w))) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) break;
             }
         }
 

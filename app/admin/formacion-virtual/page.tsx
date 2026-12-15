@@ -1,19 +1,38 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download } from "lucide-react";
+import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download, FileText, Eye, CheckCircle, XCircle } from "lucide-react";
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { generatePrOp010Pdf, isConduccionSeguraTraining } from '@/lib/generatePrOp010Pdf';
+import { generateFsig056Pdf } from '@/lib/generateFsig056Pdf';
+import LicenciaInternaManager from '@/components/LicenciaInternaManager';
 
 export default function AdminFormacionVirtual() {
     const [trainings, setTrainings] = useState<any[]>([]);
     const [results, setResults] = useState<any[]>([]);
+    const [registrations, setRegistrations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     
     // UI State
-    const [activeTab, setActiveTab] = useState<'list' | 'create' | 'questions' | 'results'>('list');
+    const [activeTab, setActiveTab] = useState<'list' | 'create' | 'questions' | 'results' | 'registrations' | 'licencias'>('list');
     const [selectedTrainingId, setSelectedTrainingId] = useState<number | null>(null);
+
+    // F-SIG-056 Filter State
+    const [regFilterTraining, setRegFilterTraining] = useState<string>('all');
+    const [regFilterDate, setRegFilterDate] = useState<string>('');
+    const [regEventType, setRegEventType] = useState<string>('auto');
+    const [regTrainer, setRegTrainer] = useState<string>('Jose Luis Cancino Tueros');
+    const [downloadingFsig, setDownloadingFsig] = useState<boolean>(false);
+    const [downloadingFsigPdf, setDownloadingFsigPdf] = useState<boolean>(false);
+
+    // Individual Evaluation Evidence / Viewer State
+    const [exportingResultId, setExportingResultId] = useState<number | null>(null);
+    const [viewingEvalDetail, setViewingEvalDetail] = useState<any>(null);
+    const [viewingLogoUrl, setViewingLogoUrl] = useState<string | null>(null);
+    const [viewingSsomaSigUrl, setViewingSsomaSigUrl] = useState<string | null>(null);
+    const [loadingEvalDetail, setLoadingEvalDetail] = useState<boolean>(false);
 
     // Form State
     const [title, setTitle] = useState("");
@@ -38,6 +57,8 @@ export default function AdminFormacionVirtual() {
             fetchTrainings();
         } else if (activeTab === 'results') {
             fetchResults();
+        } else if (activeTab === 'registrations') {
+            fetchRegistrations();
         }
     }, [activeTab]);
 
@@ -67,6 +88,130 @@ export default function AdminFormacionVirtual() {
             console.error(error);
         }
         setLoading(false);
+    };
+
+    const fetchRegistrations = async () => {
+        setLoading(true);
+        try {
+            const res = await fetch("/api/virtual-training/registrations");
+            const data = await res.json();
+            if (data.success) {
+                setRegistrations(data.registrations || []);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+        setLoading(false);
+    };
+
+    const filteredRegistrations = registrations.filter((r) => {
+        if (regFilterTraining !== 'all' && String(r.training_id || '') !== regFilterTraining) {
+            return false;
+        }
+        if (regFilterDate && r.created_at) {
+            const d = new Date(r.created_at);
+            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (iso !== regFilterDate) return false;
+        }
+        return true;
+    });
+
+    const exportToFSIG056 = async (overrideTrainingId?: string) => {
+        setDownloadingFsig(true);
+        try {
+            const params = new URLSearchParams();
+            const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
+            if (tId && tId !== 'all') params.set('trainingId', tId);
+            if (regFilterDate) params.set('date', regFilterDate);
+            if (regEventType) params.set('eventType', regEventType);
+            if (regTrainer.trim()) params.set('capacitador', regTrainer.trim());
+
+            const res = await fetch(`/api/virtual-training/export-fsig056?${params.toString()}`);
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ error: 'Error al generar el formato F-SIG-056' }));
+                alert(err.error || 'Error al generar el formato F-SIG-056');
+                return;
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const dateSuffix = regFilterDate || new Date().toISOString().slice(0, 10);
+            a.download = `F-SIG-056_Registro_Capacitacion_${dateSuffix}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error(error);
+            alert('Ocurrió un error al descargar el formato F-SIG-056.');
+        } finally {
+            setDownloadingFsig(false);
+        }
+    };
+
+    const exportToFSIG056Pdf = async (overrideTrainingId?: string) => {
+        setDownloadingFsigPdf(true);
+        try {
+            const params = new URLSearchParams();
+            const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
+            if (tId && tId !== 'all') params.set('trainingId', tId);
+            if (regFilterDate) params.set('date', regFilterDate);
+            if (regEventType) params.set('eventType', regEventType);
+            if (regTrainer.trim()) params.set('capacitador', regTrainer.trim());
+            params.set('format', 'json');
+
+            const res = await fetch(`/api/virtual-training/export-fsig056?${params.toString()}`);
+            const json = await res.json();
+            if (!res.ok || !json.success || !json.data) {
+                alert(json.error || 'Error al generar el PDF F-SIG-056');
+                return;
+            }
+            generateFsig056Pdf(json.data);
+        } catch (error) {
+            console.error(error);
+            alert('Ocurrió un error al descargar el PDF F-SIG-056.');
+        } finally {
+            setDownloadingFsigPdf(false);
+        }
+    };
+
+    const handleExportPrOp010 = async (resultId: number) => {
+        setExportingResultId(resultId);
+        try {
+            const res = await fetch(`/api/virtual-training/result-detail?id=${resultId}`);
+            const data = await res.json();
+            if (!data.success || !data.detail) {
+                alert(data.error || 'No se pudo cargar el detalle de la evaluación.');
+                return;
+            }
+            generatePrOp010Pdf(data.detail, data.logoDataUrl, data.ssomaSignatureDataUrl);
+        } catch (error) {
+            console.error(error);
+            alert('Ocurrió un error al generar el PDF PR-OP-010.');
+        } finally {
+            setExportingResultId(null);
+        }
+    };
+
+    const handleViewEvaluation = async (resultId: number) => {
+        setLoadingEvalDetail(true);
+        try {
+            const res = await fetch(`/api/virtual-training/result-detail?id=${resultId}`);
+            const data = await res.json();
+            if (!data.success || !data.detail) {
+                alert(data.error || 'No se pudo cargar la evaluación.');
+                return;
+            }
+            setViewingEvalDetail(data.detail);
+            setViewingLogoUrl(data.logoDataUrl || null);
+            setViewingSsomaSigUrl(data.ssomaSignatureDataUrl || null);
+        } catch (error) {
+            console.error(error);
+            alert('Error al cargar el detalle de evaluación.');
+        } finally {
+            setLoadingEvalDetail(false);
+        }
     };
 
     const fetchQuestions = async (tId: number) => {
@@ -292,7 +437,7 @@ export default function AdminFormacionVirtual() {
     };
 
     return (
-        <div className="p-6 max-w-7xl mx-auto">
+        <div className="p-6 max-w-[96rem] mx-auto">
             <div className="flex justify-between items-center mb-8">
                 <div>
                     <h1 className="text-3xl font-black text-slate-800">Administración de SCHOOL SSOMA</h1>
@@ -349,6 +494,18 @@ export default function AdminFormacionVirtual() {
                     className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'results' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     Reporte de Resultados
+                </button>
+                <button 
+                    onClick={() => setActiveTab('registrations')}
+                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'registrations' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                    Registro F-SIG-056 (Asistencia)
+                </button>
+                <button 
+                    onClick={() => setActiveTab('licencias')}
+                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'licencias' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                    Control Licencia Interna (F-OP-022)
                 </button>
             </div>
 
@@ -577,6 +734,13 @@ export default function AdminFormacionVirtual() {
                             </select>
                             <div className="flex gap-2">
                                 <button 
+                                    onClick={() => exportToFSIG056(selectedFilterTraining)}
+                                    disabled={downloadingFsig}
+                                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 flex items-center text-sm disabled:opacity-50"
+                                >
+                                    {downloadingFsig ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} F-SIG-056
+                                </button>
+                                <button 
                                     onClick={exportToExcel}
                                     className="bg-green-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-700 flex items-center text-sm"
                                 >
@@ -602,31 +766,284 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Puesto</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Nota</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Estado</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Evidencia</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredResults.map((r, i) => (
-                                    <tr key={i} className="border-b border-slate-100 hover:bg-slate-50">
-                                        <td className="p-4 text-sm text-slate-500 whitespace-nowrap">{new Date(r.created_at).toLocaleDateString('es-PE')}</td>
-                                        <td className="p-4 text-sm font-medium text-slate-800">{r.training_title}</td>
-                                        <td className="p-4 text-sm text-slate-600 whitespace-nowrap">{r.user_dni || '-'}</td>
-                                        <td className="p-4 text-sm text-slate-600">{r.user_name}</td>
-                                        <td className="p-4 text-sm text-slate-600">{r.user_position || '-'}</td>
-                                        <td className="p-4 text-sm font-bold whitespace-nowrap">{r.score} / 20</td>
-                                        <td className="p-4 whitespace-nowrap">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-bold ${r.passed ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                                                {r.passed ? 'APROBADO' : 'DESAPROBADO'}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
+                                {filteredResults.map((r, i) => {
+                                    const isPrOp010 = isConduccionSeguraTraining(r.training_title);
+                                    return (
+                                        <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
+                                            <td className="p-4 text-sm text-slate-500 whitespace-nowrap">{new Date(r.created_at).toLocaleDateString('es-PE')}</td>
+                                            <td className="p-4 text-sm font-medium text-slate-800">{r.training_title}</td>
+                                            <td className="p-4 text-sm text-slate-600 whitespace-nowrap">{r.user_dni || '-'}</td>
+                                            <td className="p-4 text-sm text-slate-600">{r.user_name}</td>
+                                            <td className="p-4 text-sm text-slate-600">{r.user_position || '-'}</td>
+                                            <td className="p-4 text-sm font-bold whitespace-nowrap">{r.score} / 20</td>
+                                            <td className="p-4 whitespace-nowrap">
+                                                <span className={`px-3 py-1 rounded-full text-xs font-bold ${r.passed ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                                    {r.passed ? 'APROBADO' : 'DESAPROBADO'}
+                                                </span>
+                                            </td>
+                                            <td className="p-4 whitespace-nowrap">
+                                                {isPrOp010 ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            onClick={() => handleExportPrOp010(r.id)}
+                                                            disabled={exportingResultId === r.id}
+                                                            className="inline-flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                                                            title="Exportar evidencia en formato oficial PR-OP-010"
+                                                        >
+                                                            {exportingResultId === r.id ? (
+                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                            ) : (
+                                                                <FileText className="w-3.5 h-3.5" />
+                                                            )}
+                                                            PDF PR-OP-010
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleViewEvaluation(r.id)}
+                                                            disabled={loadingEvalDetail}
+                                                            className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-slate-200 transition-colors"
+                                                            title="Ver evaluación"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => handleViewEvaluation(r.id)}
+                                                        disabled={loadingEvalDetail}
+                                                        className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-slate-200 transition-colors"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" />
+                                                        Ver Evaluación
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                                 {filteredResults.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
+                                        <td colSpan={8} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
                                     </tr>
                                 )}
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            )}
+
+            {!loading && activeTab === 'registrations' && (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">
+                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-800">Registro de Asistencia — Formato F-SIG-056</h2>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Trabajadores registrados al ingresar al portal SCHOOL SSOMA con su firma digital.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                onClick={() => exportToFSIG056()}
+                                disabled={downloadingFsig}
+                                className="bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-indigo-700 flex items-center text-sm shadow-sm disabled:opacity-50"
+                            >
+                                {downloadingFsig ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
+                                Descargar F-SIG-056 (.xlsx)
+                            </button>
+                            <button
+                                onClick={() => exportToFSIG056Pdf()}
+                                disabled={downloadingFsigPdf}
+                                className="bg-rose-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-rose-700 flex items-center text-sm shadow-sm disabled:opacity-50"
+                            >
+                                {downloadingFsigPdf ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileText className="w-4 h-4 mr-2" />}
+                                Descargar F-SIG-056 (.pdf)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Capacitación</label>
+                            <select
+                                value={regFilterTraining}
+                                onChange={(e) => setRegFilterTraining(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                                <option value="all">Todas</option>
+                                {trainings.map(t => (
+                                    <option key={t.id} value={t.id.toString()}>{t.title}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Fecha</label>
+                            <input
+                                type="date"
+                                value={regFilterDate}
+                                onChange={(e) => setRegFilterDate(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Tipo de Evento</label>
+                            <select
+                                value={regEventType}
+                                onChange={(e) => setRegEventType(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                                <option value="auto">Automático (Inducción 2h / Capacitación 1h)</option>
+                                <option value="induccion">Inducción (2 horas)</option>
+                                <option value="capacitacion">Capacitación (1 hora)</option>
+                                <option value="entrenamiento">Entrenamiento (1 hora)</option>
+                                <option value="otros">Otros</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Capacitador (opcional)</label>
+                            <input
+                                type="text"
+                                placeholder="Nombre del capacitador"
+                                value={regTrainer}
+                                onChange={(e) => setRegTrainer(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-100 text-slate-600 text-sm uppercase tracking-wider">
+                                    <th className="p-4 font-semibold border-b border-slate-200">Fecha y Hora</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">DNI</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Apellidos y Nombres</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Área / Puesto</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Capacitación</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Firma</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredRegistrations.map((r, i) => (
+                                    <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
+                                        <td className="p-4 text-sm text-slate-500 whitespace-nowrap">
+                                            {r.created_at ? new Date(r.created_at).toLocaleString('es-PE') : '-'}
+                                        </td>
+                                        <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">{r.user_dni}</td>
+                                        <td className="p-4 text-sm font-semibold text-slate-800">{r.user_name}</td>
+                                        <td className="p-4 text-sm text-slate-600">{r.user_position || '-'}</td>
+                                        <td className="p-4 text-sm text-slate-600">{r.training_title || 'Ingreso general'}</td>
+                                        <td className="p-3">
+                                            {r.user_signature ? (
+                                                <img
+                                                    src={r.user_signature}
+                                                    alt={`Firma de ${r.user_name}`}
+                                                    className="h-10 max-w-[140px] object-contain border border-slate-200 rounded bg-white p-1"
+                                                />
+                                            ) : (
+                                                <span className="text-xs text-slate-400">Sin firma</span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filteredRegistrations.length === 0 && (
+                                    <tr>
+                                        <td colSpan={6} className="p-6 text-center text-slate-500">
+                                            No hay trabajadores registrados con los filtros seleccionados.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {!loading && activeTab === 'licencias' && (
+                <LicenciaInternaManager />
+            )}
+
+            {/* Modal para Ver Evaluación Individual */}
+            {viewingEvalDetail && (
+                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                            <div>
+                                <h3 className="text-lg font-black text-slate-800">{viewingEvalDetail.training_title}</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {viewingEvalDetail.user_dni} — {viewingEvalDetail.user_name} ({viewingEvalDetail.user_position || '-'})
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                {isConduccionSeguraTraining(viewingEvalDetail.training_title) && (
+                                    <button
+                                        onClick={() => generatePrOp010Pdf(viewingEvalDetail, viewingLogoUrl, viewingSsomaSigUrl)}
+                                        className="inline-flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700"
+                                    >
+                                        <FileText className="w-3.5 h-3.5" />
+                                        Exportar PDF PR-OP-010
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setViewingEvalDetail(null)}
+                                    className="p-1.5 text-slate-500 hover:bg-slate-200 rounded-lg"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="p-5 overflow-y-auto space-y-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-sm">
+                                <div>
+                                    <span className="block text-[11px] font-bold uppercase text-slate-400">Fecha</span>
+                                    <span className="font-bold text-slate-800">
+                                        {viewingEvalDetail.created_at ? new Date(viewingEvalDetail.created_at).toLocaleDateString('es-PE') : '-'}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="block text-[11px] font-bold uppercase text-slate-400">Área / Proyecto</span>
+                                    <span className="font-bold text-slate-800">{viewingEvalDetail.workspace || 'RED VIAL 6'}</span>
+                                </div>
+                                <div>
+                                    <span className="block text-[11px] font-bold uppercase text-slate-400">Nota</span>
+                                    <span className="font-black text-slate-800">{viewingEvalDetail.score} / 20</span>
+                                </div>
+                                <div>
+                                    <span className="block text-[11px] font-bold uppercase text-slate-400">Estado</span>
+                                    <span className={`font-bold ${viewingEvalDetail.passed ? 'text-green-600' : 'text-red-600'}`}>
+                                        {viewingEvalDetail.passed ? 'APROBADO' : 'DESAPROBADO'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {viewingEvalDetail.questions.map((q: any, idx: number) => {
+                                const selectedOpt = q.options.find((o: any) => o.id == q.selectedOptionId);
+                                const correctOpt = q.options.find((o: any) => o.is_correct === true || o.is_correct == 1);
+                                const isCorrect = Boolean(selectedOpt && correctOpt && selectedOpt.id == correctOpt.id);
+                                return (
+                                    <div key={q.id} className={`p-4 rounded-xl border ${isCorrect ? 'border-green-200 bg-green-50/30' : 'border-red-200 bg-red-50/30'}`}>
+                                        <div className="flex items-start justify-between gap-2 mb-2">
+                                            <p className="font-bold text-sm text-slate-800">{idx + 1}. {q.question_text}</p>
+                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${isCorrect ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                                {isCorrect ? <CheckCircle className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+                                                {isCorrect ? 'Correcta' : 'Incorrecta'}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-slate-700">
+                                            <span className="font-bold">Marcó:</span> {selectedOpt ? selectedOpt.option_text : 'No respondida'}
+                                        </p>
+                                        {!isCorrect && correctOpt && (
+                                            <p className="text-xs text-green-700 mt-1">
+                                                <span className="font-bold">Correcta:</span> {correctOpt.option_text}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
             )}

@@ -7,6 +7,7 @@ export async function GET(req: NextRequest) {
         const { searchParams } = new URL(req.url);
         const trainingId = searchParams.get('trainingId');
         const userName = searchParams.get('userName');
+        const userDni = searchParams.get('userDni');
 
         let query = `
             SELECT r.*, t.title as training_title 
@@ -24,6 +25,11 @@ export async function GET(req: NextRequest) {
         if (userName) {
             query += ` AND r.user_name = ?`;
             params.push(userName);
+        }
+
+        if (userDni) {
+            query += ` AND r.user_dni = ?`;
+            params.push(userDni);
         }
 
         query += ` ORDER BY r.id DESC`;
