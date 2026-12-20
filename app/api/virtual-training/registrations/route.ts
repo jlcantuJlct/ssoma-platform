@@ -13,6 +13,7 @@ export async function ensureRegistrationsTable() {
             user_phone VARCHAR(30),
             user_email VARCHAR(255),
             user_signature TEXT,
+            user_photo TEXT,
             training_id INTEGER,
             training_title VARCHAR(255),
             workspace VARCHAR(100) DEFAULT 'Red Vial 6',
@@ -27,6 +28,7 @@ export async function ensureRegistrationsTable() {
     `);
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN user_phone VARCHAR(30)'); } catch (e) {}
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN user_email VARCHAR(255)'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN user_photo TEXT'); } catch (e) {}
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_accepted INTEGER DEFAULT 0'); } catch (e) {}
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_accepted_at VARCHAR(64)'); } catch (e) {}
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_version VARCHAR(32)'); } catch (e) {}
@@ -42,11 +44,11 @@ export async function GET(req: NextRequest) {
         const { searchParams } = new URL(req.url);
         const checkConsentDni = searchParams.get('checkConsentDni');
 
-        // Verificar si un DNI ya aceptó la Declaración Jurada anteriormente (solo se pide una vez)
+        // Verificar si un DNI ya aceptó la Declaración Jurada y/o ya registró su perfil anteriormente
         if (checkConsentDni) {
             const cleanDni = String(checkConsentDni).replace(/[^0-9]/g, '').trim();
             if (!cleanDni) {
-                return NextResponse.json({ success: true, hasConsent: false, consent: null });
+                return NextResponse.json({ success: true, hasConsent: false, consent: null, hasProfile: false, profile: null });
             }
             const existingRows = await db.fetchAll(
                 `SELECT id, user_name, user_dni, consent_accepted, consent_accepted_at, consent_version, consent_text, consent_drive_url, created_at
@@ -57,10 +59,56 @@ export async function GET(req: NextRequest) {
                 [cleanDni]
             );
             const existing = existingRows[0] || null;
+
+            // Obtener los datos más recientes del perfil registrado para ese DNI
+            const profileRows = await db.fetchAll(
+                `SELECT id, user_name, user_dni, user_position, user_phone, user_email, user_signature, user_photo, personnel_type, consent_accepted, consent_accepted_at, created_at
+                 FROM virtual_training_registrations
+                 WHERE user_dni = ?
+                 ORDER BY id DESC
+                 LIMIT 10`,
+                [cleanDni]
+            );
+            let profile: any = null;
+            if (profileRows.length > 0) {
+                const latest = profileRows[0];
+                const bestPhoto = profileRows.find((r: any) => r.user_photo && String(r.user_photo).trim())?.user_photo || '';
+                const bestSignature = profileRows.find((r: any) => r.user_signature && String(r.user_signature).trim())?.user_signature || '';
+                const bestPhone = profileRows.find((r: any) => r.user_phone && String(r.user_phone).trim())?.user_phone || '';
+                const bestEmail = profileRows.find((r: any) => r.user_email && String(r.user_email).trim())?.user_email || '';
+                const bestPosition = profileRows.find((r: any) => r.user_position && String(r.user_position).trim())?.user_position || '';
+                const bestPersonnelType = profileRows.find((r: any) => r.personnel_type && String(r.personnel_type).trim())?.personnel_type || 'casa';
+
+                profile = {
+                    id: latest.id,
+                    user_name: latest.user_name || '',
+                    user_dni: latest.user_dni || cleanDni,
+                    user_position: bestPosition,
+                    user_phone: bestPhone,
+                    user_email: bestEmail,
+                    user_signature: bestSignature,
+                    user_photo: bestPhoto,
+                    personnel_type: bestPersonnelType,
+                    consent_accepted: Boolean(existing) || Boolean(latest.consent_accepted),
+                    consent_accepted_at: existing?.consent_accepted_at || latest.consent_accepted_at || latest.created_at || '',
+                };
+            }
+
+            const hasCompleteProfile = Boolean(
+                profile &&
+                profile.user_name &&
+                profile.user_position &&
+                profile.user_phone &&
+                profile.user_signature &&
+                profile.consent_accepted
+            );
+
             return NextResponse.json({
                 success: true,
                 hasConsent: Boolean(existing),
                 consent: existing,
+                hasProfile: hasCompleteProfile,
+                profile,
             });
         }
 
@@ -109,6 +157,7 @@ export async function POST(req: NextRequest) {
             userPhone,
             userEmail,
             userSignature,
+            userPhoto,
             trainingId,
             trainingTitle,
             consentAccepted,
@@ -124,7 +173,7 @@ export async function POST(req: NextRequest) {
 
         const cleanDni = String(userDni).trim();
 
-        // Revisar si este DNI ya aceptó previamente la Declaración Jurada para no duplicar PDF ni pedir de nuevo
+        // Revisar si este DNI ya aceptó previamente la Declaración Jurada y/o tiene foto previa
         const prevConsentRows = await db.fetchAll(
             `SELECT id, consent_accepted_at, consent_version, consent_text, consent_drive_url
              FROM virtual_training_registrations
@@ -135,6 +184,17 @@ export async function POST(req: NextRequest) {
         );
         const prevConsent = prevConsentRows[0] || null;
         const alreadyConsented = Boolean(prevConsent);
+
+        let finalPhoto = userPhoto ? String(userPhoto).trim() : '';
+        if (!finalPhoto) {
+            const prevPhotoRows = await db.fetchAll(
+                `SELECT user_photo FROM virtual_training_registrations
+                 WHERE user_dni = ? AND user_photo IS NOT NULL AND user_photo != ''
+                 ORDER BY id DESC LIMIT 1`,
+                [cleanDni]
+            );
+            finalPhoto = prevPhotoRows[0]?.user_photo || '';
+        }
 
         const acceptedFlag = (alreadyConsented || consentAccepted) ? 1 : 0;
         const acceptedTimestamp = alreadyConsented
@@ -151,8 +211,8 @@ export async function POST(req: NextRequest) {
 
         const result = await db.execute(
             `INSERT INTO virtual_training_registrations
-                (user_name, user_dni, user_position, user_phone, user_email, user_signature, training_id, training_title, workspace, consent_accepted, consent_accepted_at, consent_version, consent_text, consent_drive_url, personnel_type)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (user_name, user_dni, user_position, user_phone, user_email, user_signature, user_photo, training_id, training_title, workspace, consent_accepted, consent_accepted_at, consent_version, consent_text, consent_drive_url, personnel_type)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 userName.toUpperCase().trim(),
                 cleanDni,
@@ -160,6 +220,7 @@ export async function POST(req: NextRequest) {
                 userPhone ? String(userPhone).trim() : '',
                 userEmail ? String(userEmail).trim() : '',
                 userSignature || '',
+                finalPhoto,
                 trainingId || null,
                 trainingTitle || null,
                 workspace,
@@ -196,7 +257,29 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
     try {
         await ensureRegistrationsTable();
-        const { id, trainingId, trainingTitle } = await req.json();
+        const { id, userDni, userPhoto, trainingId, trainingTitle } = await req.json();
+
+        // Actualizar foto del participante (para usuarios existentes o actualización desde el encabezado)
+        if (userPhoto !== undefined && (id || userDni)) {
+            if (id) {
+                await db.execute(
+                    `UPDATE virtual_training_registrations SET user_photo = ? WHERE id = ?`,
+                    [String(userPhoto || ''), id]
+                );
+            }
+            if (userDni) {
+                const cleanDni = String(userDni).replace(/[^0-9]/g, '').trim();
+                if (cleanDni) {
+                    await db.execute(
+                        `UPDATE virtual_training_registrations SET user_photo = ? WHERE user_dni = ?`,
+                        [String(userPhoto || ''), cleanDni]
+                    );
+                }
+            }
+            if (trainingId === undefined && trainingTitle === undefined) {
+                return NextResponse.json({ success: true });
+            }
+        }
 
         if (!id) {
             return NextResponse.json({ success: false, error: 'ID requerido' }, { status: 400 });
