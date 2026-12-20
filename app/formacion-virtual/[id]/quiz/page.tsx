@@ -127,7 +127,7 @@ export default function QuizPage({ params }: { params: { id: string } }) {
                         
                         <div className="space-y-3">
                             {q.options.map((opt: any, oIndex: number) => {
-                                const letters = ['A', 'B', 'C', 'D'];
+                                const optionLetter = String.fromCharCode(65 + oIndex);
                                 const isSelected = answers[q.id] === opt.id;
                                 return (
                                     <label 
@@ -141,7 +141,7 @@ export default function QuizPage({ params }: { params: { id: string } }) {
                                         <div className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-sm mr-4 shrink-0 transition-colors ${
                                             isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'
                                         }`}>
-                                            {letters[oIndex]}
+                                            {optionLetter}
                                         </div>
                                         <input 
                                             type="radio" 

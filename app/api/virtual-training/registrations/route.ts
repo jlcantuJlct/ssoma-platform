@@ -16,11 +16,23 @@ export async function ensureRegistrationsTable() {
             training_id INTEGER,
             training_title VARCHAR(255),
             workspace VARCHAR(100) DEFAULT 'Red Vial 6',
+            consent_accepted INTEGER DEFAULT 0,
+            consent_accepted_at VARCHAR(64),
+            consent_version VARCHAR(32),
+            consent_text TEXT,
+            consent_drive_url TEXT,
+            personnel_type VARCHAR(32) DEFAULT 'casa',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     `);
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN user_phone VARCHAR(30)'); } catch (e) {}
     try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN user_email VARCHAR(255)'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_accepted INTEGER DEFAULT 0'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_accepted_at VARCHAR(64)'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_version VARCHAR(32)'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_text TEXT'); } catch (e) {}
+    try { await db.execute('ALTER TABLE virtual_training_registrations ADD COLUMN consent_drive_url TEXT'); } catch (e) {}
+    try { await db.execute("ALTER TABLE virtual_training_registrations ADD COLUMN personnel_type VARCHAR(32) DEFAULT 'casa'"); } catch (e) {}
 }
 
 export async function GET(req: NextRequest) {
@@ -66,16 +78,36 @@ export async function POST(req: NextRequest) {
     try {
         await ensureRegistrationsTable();
         const workspace = getRequestWorkspace(req);
-        const { userName, userDni, userPosition, userPhone, userEmail, userSignature, trainingId, trainingTitle } = await req.json();
+        const {
+            userName,
+            userDni,
+            userPosition,
+            userPhone,
+            userEmail,
+            userSignature,
+            trainingId,
+            trainingTitle,
+            consentAccepted,
+            consentAcceptedAt,
+            consentVersion,
+            consentText,
+            personnelType
+        } = await req.json();
 
         if (!userName || !userDni) {
             return NextResponse.json({ success: false, error: 'Nombre y DNI son obligatorios' }, { status: 400 });
         }
 
+        const acceptedFlag = consentAccepted ? 1 : 0;
+        const acceptedTimestamp = acceptedFlag
+            ? (consentAcceptedAt || new Date().toISOString())
+            : null;
+        const normalizedPersonnelType = personnelType === 'nuevo' ? 'nuevo' : 'casa';
+
         const result = await db.execute(
             `INSERT INTO virtual_training_registrations
-                (user_name, user_dni, user_position, user_phone, user_email, user_signature, training_id, training_title, workspace)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (user_name, user_dni, user_position, user_phone, user_email, user_signature, training_id, training_title, workspace, consent_accepted, consent_accepted_at, consent_version, consent_text, personnel_type)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 userName.toUpperCase().trim(),
                 String(userDni).trim(),
@@ -85,7 +117,12 @@ export async function POST(req: NextRequest) {
                 userSignature || '',
                 trainingId || null,
                 trainingTitle || null,
-                workspace
+                workspace,
+                acceptedFlag,
+                acceptedTimestamp,
+                acceptedFlag ? (consentVersion || 'v1.0') : null,
+                acceptedFlag ? (consentText || '') : null,
+                normalizedPersonnelType
             ]
         );
 

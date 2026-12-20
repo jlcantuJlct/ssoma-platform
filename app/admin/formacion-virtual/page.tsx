@@ -1,12 +1,21 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download, FileText, Eye, CheckCircle, XCircle } from "lucide-react";
+import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download, FileText, Eye, CheckCircle, XCircle, Printer, ShieldCheck, Search, ExternalLink, CloudUpload, ClipboardCheck } from "lucide-react";
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { generatePrOp010Pdf, isConduccionSeguraTraining } from '@/lib/generatePrOp010Pdf';
 import { generateFsig056Pdf } from '@/lib/generateFsig056Pdf';
+import { generateConsentPdf, generateConsentPdfBlob } from '@/lib/generateConsentPdf';
+import {
+    DATA_CONSENT_CHECKBOX_LABEL,
+    DATA_CONSENT_FULL_TEXT,
+    DATA_CONSENT_SUBTITLE,
+    DATA_CONSENT_TITLE,
+    DATA_CONSENT_VERSION,
+    formatConsentDateTime,
+} from '@/lib/dataConsent';
 import LicenciaInternaManager from '@/components/LicenciaInternaManager';
 
 export default function AdminFormacionVirtual() {
@@ -16,8 +25,18 @@ export default function AdminFormacionVirtual() {
     const [loading, setLoading] = useState(true);
     
     // UI State
-    const [activeTab, setActiveTab] = useState<'list' | 'create' | 'questions' | 'results' | 'registrations' | 'licencias'>('list');
+    const [activeTab, setActiveTab] = useState<'list' | 'create' | 'questions' | 'results' | 'registrations' | 'consents' | 'control' | 'licencias'>('list');
     const [selectedTrainingId, setSelectedTrainingId] = useState<number | null>(null);
+
+    // Control de Capacitaciones State
+    const [controlSearch, setControlSearch] = useState<string>('');
+    const [controlFilter, setControlFilter] = useState<'all' | 'induccion' | 'obligatoria' | 'comite'>('all');
+
+    // Declaraciones Juradas (Consentimientos) State
+    const [consentSearch, setConsentSearch] = useState<string>('');
+    const [consentDateFilter, setConsentDateFilter] = useState<string>('');
+    const [viewingConsent, setViewingConsent] = useState<any>(null);
+    const [uploadingConsentId, setUploadingConsentId] = useState<number | null>(null);
 
     // F-SIG-056 Filter State
     const [regFilterTraining, setRegFilterTraining] = useState<string>('all');
@@ -57,10 +76,28 @@ export default function AdminFormacionVirtual() {
             fetchTrainings();
         } else if (activeTab === 'results') {
             fetchResults();
-        } else if (activeTab === 'registrations') {
+        } else if (activeTab === 'registrations' || activeTab === 'consents') {
             fetchRegistrations();
+        } else if (activeTab === 'control') {
+            fetchControlData();
         }
     }, [activeTab]);
+
+    const fetchControlData = async () => {
+        setLoading(true);
+        try {
+            const [resT, resR] = await Promise.all([
+                fetch("/api/virtual-training"),
+                fetch("/api/virtual-training/results"),
+            ]);
+            const [dataT, dataR] = await Promise.all([resT.json(), resR.json()]);
+            if (dataT.success) setTrainings(dataT.trainings || []);
+            if (dataR.success) setResults(dataR.results || []);
+        } catch (error) {
+            console.error(error);
+        }
+        setLoading(false);
+    };
 
     const fetchTrainings = async () => {
         setLoading(true);
@@ -115,6 +152,199 @@ export default function AdminFormacionVirtual() {
         }
         return true;
     });
+
+    const isConsentAcceptedRecord = (r: any) =>
+        r?.consent_accepted === true || r?.consent_accepted === 1 || String(r?.consent_accepted) === '1';
+
+    const handleOpenConsentDrivePdf = async (record: any) => {
+        if (!record) return;
+        if (record.consent_drive_url) {
+            window.open(record.consent_drive_url, '_blank', 'noopener,noreferrer');
+            return;
+        }
+        if (!record.id) {
+            generateConsentPdf(record, 'print');
+            return;
+        }
+        setUploadingConsentId(Number(record.id));
+        try {
+            const { blob, filename } = generateConsentPdfBlob(record);
+            const fd = new FormData();
+            fd.append('file', new File([blob], filename, { type: 'application/pdf' }));
+            fd.append('registrationId', String(record.id));
+            fd.append('userDni', String(record.user_dni || ''));
+            fd.append('userName', String(record.user_name || ''));
+
+            const res = await fetch('/api/virtual-training/upload-consent', {
+                method: 'POST',
+                body: fd,
+            });
+            const data = await res.json();
+            if (res.ok && data.success && data.url) {
+                setRegistrations((prev) =>
+                    prev.map((reg) =>
+                        reg.id === record.id ? { ...reg, consent_drive_url: data.url } : reg
+                    )
+                );
+                setResults((prev) =>
+                    prev.map((resItem) =>
+                        resItem.consent_record?.id === record.id
+                            ? {
+                                  ...resItem,
+                                  consent_record: {
+                                      ...resItem.consent_record,
+                                      consent_drive_url: data.url,
+                                  },
+                              }
+                            : resItem
+                    )
+                );
+                setViewingConsent((prev: any) =>
+                    prev && prev.id === record.id
+                        ? { ...prev, consent_drive_url: data.url }
+                        : prev
+                );
+                window.open(data.url, '_blank', 'noopener,noreferrer');
+            } else {
+                generateConsentPdf(record, 'print');
+            }
+        } catch (err) {
+            console.error(err);
+            generateConsentPdf(record, 'print');
+        } finally {
+            setUploadingConsentId(null);
+        }
+    };
+
+    const filteredConsents = registrations.filter((r) => {
+        if (!isConsentAcceptedRecord(r)) return false;
+        if (consentSearch.trim()) {
+            const q = consentSearch.trim().toLowerCase();
+            const matchName = String(r.user_name || '').toLowerCase().includes(q);
+            const matchDni = String(r.user_dni || '').toLowerCase().includes(q);
+            const matchPhone = String(r.user_phone || '').toLowerCase().includes(q);
+            const matchEmail = String(r.user_email || '').toLowerCase().includes(q);
+            if (!matchName && !matchDni && !matchPhone && !matchEmail) return false;
+        }
+        if (consentDateFilter) {
+            const rawDate = r.consent_accepted_at || r.created_at;
+            if (!rawDate) return false;
+            const d = new Date(rawDate);
+            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (iso !== consentDateFilter) return false;
+        }
+        return true;
+    });
+
+    // Agrupar personal capacitado para Control de Capacitaciones (Inducción, Obligatoria, Subcomité y Vigía)
+    const trainingCategoryById = new Map<number, string>();
+    trainings.forEach((t) => {
+        if (t?.id != null) trainingCategoryById.set(Number(t.id), String(t.category || ''));
+    });
+
+    const personnelControlMap = new Map<string, {
+        key: string;
+        dni: string;
+        name: string;
+        position: string;
+        induccion: Array<{ title: string; date: string; score: number }>;
+        obligatoria: Array<{ title: string; date: string; score: number }>;
+        comite: Array<{ title: string; date: string; score: number }>;
+        allPassed: Map<string, { title: string; date: string; score: number }>;
+        lastDate: string;
+    }>();
+
+    results.forEach((r) => {
+        const isPassed = r.passed === true || r.passed === 1 || String(r.passed) === '1';
+        if (!isPassed) return;
+
+        const cleanDni = String(r.user_dni || '').trim();
+        const cleanName = String(r.user_name || '').trim().toUpperCase();
+        const key = cleanDni || cleanName;
+        if (!key) return;
+
+        if (!personnelControlMap.has(key)) {
+            personnelControlMap.set(key, {
+                key,
+                dni: cleanDni || '-',
+                name: cleanName || '-',
+                position: r.user_position || '-',
+                induccion: [],
+                obligatoria: [],
+                comite: [],
+                allPassed: new Map(),
+                lastDate: r.created_at || '',
+            });
+        }
+        const entry = personnelControlMap.get(key)!;
+        if ((!entry.position || entry.position === '-') && r.user_position) {
+            entry.position = r.user_position;
+        }
+        if (r.created_at && (!entry.lastDate || new Date(r.created_at) > new Date(entry.lastDate))) {
+            entry.lastDate = r.created_at;
+        }
+
+        const courseTitle = String(r.training_title || '').trim();
+        const courseCat = trainingCategoryById.get(Number(r.training_id)) || '';
+        const dateLabel = r.created_at ? new Date(r.created_at).toLocaleDateString('es-PE') : '-';
+        const item = { title: courseTitle, date: dateLabel, score: Number(r.score || 0) };
+
+        const normTitle = courseTitle.toLowerCase();
+        const normCat = courseCat.toLowerCase();
+        const isInduccion = /inducci[oó]n/.test(normTitle);
+        const isComiteVigia =
+            /comit[eé]|sub\s*comit|vig[ií]a/.test(normTitle) ||
+            /comit[eé]|sub\s*comit|vig[ií]a/.test(normCat);
+
+        if (!entry.allPassed.has(courseTitle)) {
+            entry.allPassed.set(courseTitle, item);
+            if (isInduccion) {
+                entry.induccion.push(item);
+            } else if (isComiteVigia) {
+                entry.comite.push(item);
+            } else {
+                entry.obligatoria.push(item);
+            }
+        }
+    });
+
+    const personnelControlList = Array.from(personnelControlMap.values()).sort((a, b) =>
+        a.name.localeCompare(b.name, 'es')
+    );
+
+    const filteredControlList = personnelControlList.filter((p) => {
+        if (controlFilter === 'induccion' && p.induccion.length === 0) return false;
+        if (controlFilter === 'obligatoria' && p.obligatoria.length === 0) return false;
+        if (controlFilter === 'comite' && p.comite.length === 0) return false;
+        if (controlSearch.trim()) {
+            const q = controlSearch.trim().toLowerCase();
+            const matchDni = p.dni.toLowerCase().includes(q);
+            const matchName = p.name.toLowerCase().includes(q);
+            const matchPos = p.position.toLowerCase().includes(q);
+            if (!matchDni && !matchName && !matchPos) return false;
+        }
+        return true;
+    });
+
+    const exportControlToExcel = () => {
+        if (filteredControlList.length === 0) {
+            alert('No hay registros para exportar');
+            return;
+        }
+        const rows = filteredControlList.map((p) => ({
+            'DNI': p.dni,
+            'Apellidos y Nombres': p.name,
+            'Puesto / Área': p.position,
+            'Inducción': p.induccion.length > 0 ? p.induccion.map((c) => `${c.title} (${c.date})`).join(' | ') : 'Pendiente',
+            'Capacitación Obligatoria': p.obligatoria.length > 0 ? p.obligatoria.map((c) => `${c.title} (${c.date})`).join(' | ') : 'Pendiente',
+            'Subcomité / Comité y Vigía': p.comite.length > 0 ? p.comite.map((c) => `${c.title} (${c.date})`).join(' | ') : 'No aplica / Pendiente',
+            'Total Aprobadas': p.allPassed.size,
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Control_Capacitaciones');
+        XLSX.writeFile(wb, `Control_Capacitaciones_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    };
 
     const exportToFSIG056 = async (overrideTrainingId?: string) => {
         setDownloadingFsig(true);
@@ -327,47 +557,230 @@ export default function AdminFormacionVirtual() {
         setQuestions(newQ);
     };
 
-    const handleBulkLoad = () => {
-        if (!bulkText.trim()) return;
-        
-        // Expresión regular mejorada para separar por "Pregunta 1:", "**Pregunta 1:**", "1.", "**1."
-        const blocks = bulkText.split(/(?:\*\*Pregunta \d+:?\*\*|Pregunta \d+:?|\*\*\d+\.|\b\d+\.)/gi).filter(b => b.trim() !== "");
-        const newQuestions = [...questions];
-        
-        let qIdx = 0;
-        blocks.forEach(block => {
-            if (qIdx >= 20) return;
-            const lines = block.split('\n').map(l => l.trim()).filter(l => l !== "" && !l.includes("***"));
-            if (lines.length >= 2) {
-                // La primera linea suele ser la pregunta
-                newQuestions[qIdx].question_text = lines[0].replace(/^\*\*|\*\*$/g, '').trim();
-                
-                // Extraer opciones (hasta 4)
-                let oIdx = 0;
-                for (let i = 1; i < lines.length && oIdx < 4; i++) {
-                    let text = lines[i];
-                    // Identificar si la linea parece una opcion: A) o A.
-                    if (text.match(/^[-\s]*[A-D][\)\.]/i)) {
-                        const isCorrect = text.toUpperCase().includes('(CORRECTA)');
-                        text = text.replace(/^[-\s]*[A-D][\)\.]\s*/i, '').replace(/\s*\*\*?\(CORRECTA\)\*\*?/i, '').replace(/\s*\(CORRECTA\)/i, '').trim();
-                        newQuestions[qIdx].options[oIdx].option_text = text;
-                        newQuestions[qIdx].options[oIdx].is_correct = isCorrect;
-                        oIdx++;
+    const handleBulkPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+        const html = e.clipboardData.getData("text/html");
+        if (!html) return; // Plain text paste proceeds normally
+
+        try {
+            const doc = new DOMParser().parseFromString(html, "text/html");
+
+            // Leer únicamente la propiedad CSS exacta "font-weight"
+            // (evita falsos positivos/negativos con "mso-bidi-font-weight" de Microsoft Word)
+            const getInlineFontWeight = (el: Element): string | null => {
+                const style = el.getAttribute("style");
+                if (!style) return null;
+                const decls = style.split(";");
+                let found: string | null = null;
+                for (const decl of decls) {
+                    const colonIdx = decl.indexOf(":");
+                    if (colonIdx === -1) continue;
+                    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+                    if (prop === "font-weight") {
+                        found = decl.slice(colonIdx + 1).replace(/!important/gi, "").trim().toLowerCase();
                     }
                 }
-                
-                // Si no se encontró ninguna opción marcada como correcta y se cargaron opciones, marcar la primera
-                if (oIdx > 0 && !newQuestions[qIdx].options.some((o:any) => o.is_correct)) {
-                    newQuestions[qIdx].options[0].is_correct = true;
+                return found;
+            };
+
+            const isElementBold = (el: Element | null): boolean => {
+                let cur: Element | null = el;
+                while (cur && cur !== doc.body) {
+                    const fw = getInlineFontWeight(cur);
+                    if (fw !== null) {
+                        if (fw === "bold" || fw === "bolder") return true;
+                        if (fw === "normal" || fw === "lighter") return false;
+                        const num = parseInt(fw, 10);
+                        if (!isNaN(num)) {
+                            return num >= 600;
+                        }
+                    }
+                    const tag = cur.tagName.toUpperCase();
+                    const idAttr = (cur.getAttribute("id") || "").toLowerCase();
+                    // Google Docs envuelve el contenido copiado en <b id="docs-internal-guid-..." style="font-weight:normal;">
+                    if ((tag === "B" || tag === "STRONG") && !idAttr.startsWith("docs-internal-guid")) {
+                        return true;
+                    }
+                    cur = cur.parentElement;
                 }
-                
-                qIdx++;
+                return false;
+            };
+
+            const blocks = Array.from(doc.body.querySelectorAll("p, li, div, tr"));
+            const leafBlocks = blocks.filter((b) => !b.querySelector("p, li, div, tr"));
+            if (leafBlocks.length === 0) return;
+
+            type TextSeg = { text: string; bold: boolean };
+            const extractedLines: string[] = [];
+
+            for (const block of leafBlocks) {
+                // Dividir líneas separadas por <br> dentro del mismo bloque
+                const linesInBlock: TextSeg[][] = [[]];
+                const collectSegments = (node: Node) => {
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        const txt = (node.textContent || "").replace(/\u00a0/g, " ");
+                        if (txt) {
+                            linesInBlock[linesInBlock.length - 1].push({
+                                text: txt,
+                                bold: isElementBold(node.parentElement),
+                            });
+                        }
+                    } else if (node.nodeType === Node.ELEMENT_NODE) {
+                        const tag = (node as Element).tagName.toUpperCase();
+                        if (tag === "BR") {
+                            linesInBlock.push([]);
+                        } else if (tag !== "STYLE" && tag !== "SCRIPT") {
+                            node.childNodes.forEach(collectSegments);
+                        }
+                    }
+                };
+                collectSegments(block);
+
+                for (const segs of linesInBlock) {
+                    const joined = segs.map((s) => s.text).join("");
+                    const rawText = joined.replace(/\s+/g, " ").trim();
+                    if (!rawText) continue;
+
+                    // Verificar si la línea es una alternativa (ej: A) ..., B. ...)
+                    const prefixMatch = joined.match(/^(\s*[-\s*•]*[A-Z][\)\.]\s+)/i);
+                    let lineIsBold = false;
+                    if (prefixMatch) {
+                        // Evaluar negrita sobre el texto de la alternativa (excluyendo el prefijo "A) ")
+                        let remainingPrefix = prefixMatch[1].length;
+                        let totalChars = 0;
+                        let boldChars = 0;
+
+                        for (const seg of segs) {
+                            let part = seg.text;
+                            if (remainingPrefix > 0) {
+                                if (part.length <= remainingPrefix) {
+                                    remainingPrefix -= part.length;
+                                    continue;
+                                }
+                                part = part.slice(remainingPrefix);
+                                remainingPrefix = 0;
+                            }
+                            const nonSpace = part.replace(/\s+/g, "");
+                            if (!nonSpace) continue;
+                            totalChars += nonSpace.length;
+                            if (seg.bold) {
+                                boldChars += nonSpace.length;
+                            }
+                        }
+
+                        // Considerar la alternativa en negrita si >= 60% de su contenido está en negrita
+                        if (totalChars > 0 && boldChars / totalChars >= 0.6) {
+                            lineIsBold = true;
+                        }
+                    }
+
+                    if (lineIsBold && !/\(\s*CORRECT[AO]\s*\)/i.test(rawText)) {
+                        extractedLines.push(`${rawText} (CORRECTA)`);
+                    } else {
+                        extractedLines.push(rawText);
+                    }
+                }
+            }
+
+            if (extractedLines.length > 0) {
+                e.preventDefault();
+                const formatted = extractedLines.join("\n");
+                const target = e.currentTarget;
+                const start = target.selectionStart ?? bulkText.length;
+                const end = target.selectionEnd ?? bulkText.length;
+                setBulkText((prev) => prev.slice(0, start) + formatted + prev.slice(end));
+            }
+        } catch (err) {
+            console.warn("HTML paste parsing fallback to plain text:", err);
+        }
+    };
+
+    const handleBulkLoad = () => {
+        if (!bulkText.trim()) return;
+
+        // Separar bloques por "Pregunta 1:", "**Pregunta 1:**", "1.", "**1." al inicio de línea
+        const normalized = bulkText.replace(/\r\n/g, "\n");
+        const blocks = normalized
+            .split(/(?=^(?:\s*\*{0,2}Pregunta\s+\d+\s*:?\*{0,2}|\s*\*{0,2}\d+\s*[\)\.]\s+))/gim)
+            .map((b) => b.trim())
+            .filter((b) => b !== "");
+
+        const parsedQuestions: Array<{ question_text: string; options: Array<{ option_text: string; is_correct: boolean }> }> = [];
+
+        blocks.forEach((block) => {
+            const lines = block
+                .split("\n")
+                .map((l) => l.trim())
+                .filter((l) => l !== "" && !/^\*{3,}$/.test(l));
+            if (lines.length < 2) return;
+
+            // Limpiar prefijo de número en la primera línea (pregunta)
+            const qText = lines[0]
+                .replace(/^\*{0,2}(?:Pregunta\s+\d+\s*:?|\d+\s*[\)\.])\s*\*{0,2}\s*/i, "")
+                .replace(/^\*{1,2}|\*{1,2}$/g, "")
+                .trim();
+
+            const parsedOptions: Array<{ option_text: string; is_correct: boolean }> = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const rawLine = lines[i];
+                // Detectar opciones A) .. Z) o A. .. Z., incluso si vienen en negrita Markdown (**A) ...**)
+                const optMatch = rawLine.match(/^(\*{0,2})[-\s•]*([A-Z])[\)\.]\s*(.+)$/i);
+                if (!optMatch) continue;
+
+                const leadingStars = optMatch[1] || "";
+                const bodyRaw = optMatch[3].trim();
+
+                const hasCorrectTag =
+                    /\(\s*CORRECT[AO]\s*\)/i.test(rawLine) ||
+                    /[✓✔]/.test(rawLine) ||
+                    /\[X\]/i.test(rawLine);
+
+                // Negrita Markdown: "**A) texto**" o "A) **texto**"
+                const isMarkdownBold =
+                    (leadingStars.length >= 2 && /\*{2}\s*$/.test(rawLine)) ||
+                    (/^\*{2}[^*]+\*{2}$/.test(bodyRaw));
+
+                const isCorrect = hasCorrectTag || isMarkdownBold;
+
+                const cleanOptText = bodyRaw
+                    .replace(/\s*\*{0,2}\(\s*CORRECT[AO]\s*\)\*{0,2}/gi, "")
+                    .replace(/\s*[✓✔]\s*/g, "")
+                    .replace(/^\*{1,2}|\*{1,2}$/g, "")
+                    .trim();
+
+                parsedOptions.push({
+                    option_text: cleanOptText,
+                    is_correct: isCorrect,
+                });
+            }
+
+            if (parsedOptions.length > 0) {
+                // Garantizar exactamente UNA opción correcta por pregunta
+                const firstCorrectIdx = parsedOptions.findIndex((o) => o.is_correct);
+                if (firstCorrectIdx === -1) {
+                    parsedOptions[0].is_correct = true;
+                } else {
+                    parsedOptions.forEach((o, idx) => {
+                        o.is_correct = idx === firstCorrectIdx;
+                    });
+                }
+
+                parsedQuestions.push({
+                    question_text: qText,
+                    options: parsedOptions,
+                });
             }
         });
-        
-        setQuestions(newQuestions);
+
+        if (parsedQuestions.length === 0) {
+            alert("No se detectaron preguntas con alternativas válidas (A), B), C)...).");
+            return;
+        }
+
+        // Limpiar por completo las preguntas anteriores y reemplazar solo con las nuevas
+        setQuestions(parsedQuestions);
         setBulkText("");
-        alert(`Se cargaron ${qIdx} preguntas con éxito.`);
+        alert(`Se limpiaron las preguntas anteriores y se cargaron ${parsedQuestions.length} preguntas con éxito.`);
     };
 
     const [originUrl, setOriginUrl] = useState("");
@@ -470,7 +883,7 @@ export default function AdminFormacionVirtual() {
                 </div>
             </div>
 
-            <div className="flex gap-4 mb-6 border-b border-slate-200 pb-2">
+            <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-2">
                 <button 
                     onClick={() => setActiveTab('list')}
                     className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
@@ -502,6 +915,20 @@ export default function AdminFormacionVirtual() {
                     Registro F-SIG-056 (Asistencia)
                 </button>
                 <button 
+                    onClick={() => setActiveTab('control')}
+                    className={`px-4 py-2 font-medium rounded-t-lg inline-flex items-center gap-1.5 ${activeTab === 'control' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                    <ClipboardCheck className="w-4 h-4" />
+                    Control de Capacitaciones
+                </button>
+                <button 
+                    onClick={() => setActiveTab('consents')}
+                    className={`px-4 py-2 font-medium rounded-t-lg inline-flex items-center gap-1.5 ${activeTab === 'consents' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                    <ShieldCheck className="w-4 h-4" />
+                    Declaraciones Juradas (Datos)
+                </button>
+                <button 
                     onClick={() => setActiveTab('licencias')}
                     className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'licencias' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
@@ -511,63 +938,133 @@ export default function AdminFormacionVirtual() {
 
             {loading && <div className="flex justify-center my-12"><Loader2 className="animate-spin text-indigo-600 w-8 h-8" /></div>}
 
-            {!loading && activeTab === 'list' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {trainings.map(t => (
-                        <div key={t.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col hover:shadow-md transition-shadow">
-                            <div className="flex justify-between items-start mb-2">
-                                <h3 className="font-bold text-lg text-slate-800 leading-tight">{t.title}</h3>
-                                {t.category && (
-                                    <span className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-full font-semibold ml-2 text-center leading-none">
-                                        {t.category.split(', ').filter((c: string) => ["Todos", "Conductor operador", "Trabajador administrativo", "Trabajador de OC", "Trabajador de Planta de concreto", "Trabajador de planta de asfalto", "Trabajador de Planta agregados", "Sub comite", "Brigadistas"].includes(c)).join(', ') || 'Todos'}
+            {!loading && activeTab === 'list' && (() => {
+                const validCategories = [
+                    "Todos",
+                    "Conductor operador",
+                    "Trabajador administrativo",
+                    "Trabajador de OC",
+                    "Trabajador de Planta de concreto",
+                    "Trabajador de planta de asfalto",
+                    "Trabajador de Planta agregados",
+                    "Sub comite",
+                    "Brigadistas",
+                ];
+
+                const getTrainingCategories = (rawCategory?: string): string[] => {
+                    if (!rawCategory || !rawCategory.trim()) return ["Todos"];
+                    const parsed = rawCategory
+                        .split(",")
+                        .map((c) => c.trim())
+                        .filter((c) => c.length > 0);
+                    if (parsed.length === 0) return ["Todos"];
+                    return Array.from(new Set(parsed));
+                };
+
+                const groupedMap = new Map<string, any[]>();
+                trainings.forEach((t) => {
+                    const cats = getTrainingCategories(t.category);
+                    cats.forEach((cat) => {
+                        if (!groupedMap.has(cat)) {
+                            groupedMap.set(cat, []);
+                        }
+                        groupedMap.get(cat)!.push(t);
+                    });
+                });
+
+                const orderedColumns = Array.from(groupedMap.entries()).sort(([catA], [catB]) => {
+                    const idxA = validCategories.indexOf(catA);
+                    const idxB = validCategories.indexOf(catB);
+                    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+                    if (idxA !== -1) return -1;
+                    if (idxB !== -1) return 1;
+                    return catA.localeCompare(catB, "es");
+                });
+
+                if (trainings.length === 0) {
+                    return <p className="text-slate-500">No hay capacitaciones creadas.</p>;
+                }
+
+                return (
+                    <div className="flex flex-col lg:flex-row gap-6 items-start overflow-x-auto pb-4">
+                        {orderedColumns.map(([catName, catTrainings]) => (
+                            <div
+                                key={catName}
+                                className="w-full lg:min-w-[340px] lg:flex-1 bg-slate-100/95 border border-slate-200 rounded-2xl p-4 flex flex-col gap-4"
+                            >
+                                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
+                                        <h2 className="font-extrabold text-slate-800 text-base truncate" title={catName === "Todos" ? "Todos (General)" : catName}>
+                                            {catName === "Todos" ? "Todos (General)" : catName}
+                                        </h2>
+                                    </div>
+                                    <span className="bg-indigo-100 text-indigo-800 text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ml-2">
+                                        {catTrainings.length}
                                     </span>
-                                )}
+                                </div>
+
+                                <div className="flex flex-col gap-4">
+                                    {catTrainings.map((t) => {
+                                        const cats = getTrainingCategories(t.category);
+                                        return (
+                                            <div key={`${catName}-${t.id}`} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col hover:shadow-md transition-shadow">
+                                                <div className="flex justify-between items-start gap-2 mb-2">
+                                                    <h3 className="font-bold text-base text-slate-800 leading-tight">{t.title}</h3>
+                                                    <span className="bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded-full font-semibold text-center leading-tight shrink-0">
+                                                        {cats.join(", ")}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs font-medium text-slate-500 mb-3">
+                                                    {t.is_active ? "Activa" : "Inactiva"}
+                                                </p>
+                                                <a href={t.video_url} target="_blank" className="text-sm text-indigo-600 hover:underline flex items-center mb-4">
+                                                    <Video className="w-4 h-4 mr-1 shrink-0" /> Ver Video Original
+                                                </a>
+                                                <div className="flex gap-2 mt-auto">
+                                                    <button
+                                                        onClick={() => {
+                                                            setSelectedTrainingId(t.id);
+                                                            setActiveTab("questions");
+                                                            fetchQuestions(t.id);
+                                                        }}
+                                                        className="flex-1 bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 rounded-lg text-sm font-semibold flex justify-center items-center"
+                                                    >
+                                                        <List className="w-4 h-4 mr-1" /> Gestionar Examen
+                                                    </button>
+                                                    <button
+                                                        onClick={() => {
+                                                            setSelectedTrainingId(t.id);
+                                                            setTitle(t.title);
+                                                            setVideoUrl(t.video_url);
+                                                            const cleanCategories = t.category
+                                                                ? t.category.split(", ").filter((c: string) => validCategories.includes(c))
+                                                                : ["Todos"];
+                                                            setCategory(cleanCategories.length > 0 ? cleanCategories : ["Todos"]);
+                                                            setActiveTab("create");
+                                                        }}
+                                                        className="bg-amber-50 text-amber-600 hover:bg-amber-100 py-2 px-3 rounded-lg flex justify-center items-center transition-colors"
+                                                        title="Editar Capacitación"
+                                                    >
+                                                        <Edit className="w-4 h-4" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteTraining(t.id)}
+                                                        className="bg-red-50 text-red-600 hover:bg-red-100 py-2 px-3 rounded-lg flex justify-center items-center transition-colors"
+                                                        title="Eliminar"
+                                                    >
+                                                        <Trash className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             </div>
-                            <p className="text-sm text-slate-500 mb-4 flex-1">
-                                {t.is_active ? 'Activa' : 'Inactiva'}
-                            </p>
-                            <a href={t.video_url} target="_blank" className="text-sm text-indigo-600 hover:underline flex items-center mb-4">
-                                <Video className="w-4 h-4 mr-1" /> Ver Video Original
-                            </a>
-                            <div className="flex gap-2 mt-auto">
-                                <button 
-                                    onClick={() => {
-                                        setSelectedTrainingId(t.id);
-                                        setActiveTab('questions');
-                                        fetchQuestions(t.id);
-                                    }}
-                                    className="flex-1 bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 rounded-lg text-sm font-semibold flex justify-center items-center"
-                                >
-                                    <List className="w-4 h-4 mr-1" /> Gestionar Examen
-                                </button>
-                                <button 
-                                    onClick={() => {
-                                        setSelectedTrainingId(t.id);
-                                        setTitle(t.title);
-                                        setVideoUrl(t.video_url);
-                                        const validOptions = ["Todos", "Conductor operador", "Trabajador administrativo", "Trabajador de OC", "Trabajador de Planta de concreto", "Trabajador de planta de asfalto", "Trabajador de Planta agregados", "Sub comite", "Brigadistas"];
-                                        const cleanCategories = t.category ? t.category.split(', ').filter((c: string) => validOptions.includes(c)) : ["Todos"];
-                                        setCategory(cleanCategories.length > 0 ? cleanCategories : ["Todos"]);
-                                        setActiveTab('create');
-                                    }}
-                                    className="bg-amber-50 text-amber-600 hover:bg-amber-100 py-2 px-3 rounded-lg flex justify-center items-center transition-colors"
-                                    title="Editar Capacitación"
-                                >
-                                    <Edit className="w-4 h-4" />
-                                </button>
-                                <button 
-                                    onClick={() => handleDeleteTraining(t.id)}
-                                    className="bg-red-50 text-red-600 hover:bg-red-100 py-2 px-3 rounded-lg flex justify-center items-center transition-colors"
-                                    title="Eliminar"
-                                >
-                                    <Trash className="w-4 h-4" />
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                    {trainings.length === 0 && <p className="text-slate-500 col-span-full">No hay capacitaciones creadas.</p>}
-                </div>
-            )}
+                        ))}
+                    </div>
+                );
+            })()}
 
             {!loading && activeTab === 'create' && (
                 <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl shadow-sm">
@@ -641,14 +1138,15 @@ export default function AdminFormacionVirtual() {
                     <div className="mb-8 p-4 bg-indigo-50 border border-indigo-100 rounded-xl">
                         <h3 className="font-bold text-indigo-800 mb-2">Carga Rápida (Masiva)</h3>
                         <p className="text-sm text-indigo-600 mb-3">
-                            Pega aquí todo el texto de las preguntas y alternativas. El sistema intentará llenar los recuadros automáticamente. (Formato: Pregunta 1: ... A) ... B) ... (CORRECTA) )
+                            Pega aquí tus preguntas y alternativas (desde Word, Google Docs o texto). Las opciones resaltadas en <strong>negrita</strong> o con <code>(CORRECTA)</code> se marcarán automáticamente como respuesta correcta.
                         </p>
                         <textarea name="bulkText" 
                             value={bulkText}
                             onChange={(e) => setBulkText(e.target.value)}
+                            onPaste={handleBulkPaste}
                             rows={4}
                             className="w-full p-3 border border-indigo-200 rounded-lg text-sm mb-3 focus:ring-2 focus:ring-indigo-500 outline-none"
-                            placeholder="Pega las 20 preguntas aquí..."
+                            placeholder="Pega las preguntas aquí (con respuestas correctas en negrita o con (CORRECTA))..."
                         />
                         <button 
                             onClick={handleBulkLoad}
@@ -676,13 +1174,13 @@ export default function AdminFormacionVirtual() {
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     {q.options.map((opt: any, oIndex: number) => {
-                                        const letters = ['A', 'B', 'C', 'D'];
+                                        const optionLetter = String.fromCharCode(65 + oIndex);
                                         return (
                                             <div key={oIndex} className={`flex items-center p-2 rounded-lg border ${opt.is_correct ? 'border-green-500 bg-green-50' : 'border-slate-300 bg-white'}`}>
-                                                <div className="font-bold text-slate-500 w-6">{letters[oIndex]}</div>
+                                                <div className="font-bold text-slate-500 w-6 text-center shrink-0">{optionLetter}</div>
                                                 <input name="opt_option_text" 
                                                     type="text" 
-                                                    placeholder={`Opción ${letters[oIndex]}`}
+                                                    placeholder={`Opción ${optionLetter}`}
                                                     value={opt.option_text}
                                                     onChange={(e) => {
                                                         const newQ = [...questions];
@@ -767,11 +1265,16 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Nota</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Estado</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Evidencia</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Aceptación Uso de Datos (SSOMA)</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredResults.map((r, i) => {
                                     const isPrOp010 = isConduccionSeguraTraining(r.training_title);
+                                    const consentRec = r.consent_record;
+                                    const consentDt = consentRec
+                                        ? formatConsentDateTime(consentRec.consent_accepted_at || consentRec.created_at)
+                                        : null;
                                     return (
                                         <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
                                             <td className="p-4 text-sm text-slate-500 whitespace-nowrap">{new Date(r.created_at).toLocaleDateString('es-PE')}</td>
@@ -821,12 +1324,49 @@ export default function AdminFormacionVirtual() {
                                                     </button>
                                                 )}
                                             </td>
+                                            <td className="p-3.5 whitespace-nowrap">
+                                                {consentRec ? (
+                                                    <div className="flex flex-col gap-1">
+                                                        {consentRec.consent_drive_url ? (
+                                                            <a
+                                                                href={consentRec.consent_drive_url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors w-fit"
+                                                                title="Ver Constancia PDF en Google Drive"
+                                                            >
+                                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                                Ver PDF
+                                                            </a>
+                                                        ) : (
+                                                            <button
+                                                                onClick={() => handleOpenConsentDrivePdf(consentRec)}
+                                                                disabled={uploadingConsentId === consentRec.id}
+                                                                className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 w-fit"
+                                                                title="Ver Constancia PDF en Google Drive"
+                                                            >
+                                                                {uploadingConsentId === consentRec.id ? (
+                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                                )}
+                                                                Ver PDF
+                                                            </button>
+                                                        )}
+                                                        <span className="text-[11px] font-semibold text-emerald-700">
+                                                            ✓ YO ACEPTO · {consentDt?.full}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-slate-400">Sin constancia</span>
+                                                )}
+                                            </td>
                                         </tr>
                                     );
                                 })}
                                 {filteredResults.length === 0 && (
                                     <tr>
-                                        <td colSpan={8} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
+                                        <td colSpan={9} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -923,10 +1463,14 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Área / Puesto</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Capacitación</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Firma</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Aceptación Uso de Datos (SSOMA)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredRegistrations.map((r, i) => (
+                                {filteredRegistrations.map((r, i) => {
+                                    const accepted = isConsentAcceptedRecord(r);
+                                    const dt = formatConsentDateTime(r.consent_accepted_at || r.created_at);
+                                    return (
                                     <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
                                         <td className="p-4 text-sm text-slate-500 whitespace-nowrap">
                                             {r.created_at ? new Date(r.created_at).toLocaleString('es-PE') : '-'}
@@ -946,12 +1490,342 @@ export default function AdminFormacionVirtual() {
                                                 <span className="text-xs text-slate-400">Sin firma</span>
                                             )}
                                         </td>
+                                        <td className="p-3 whitespace-nowrap">
+                                            {accepted ? (
+                                                <div className="flex flex-col gap-1">
+                                                    {r.consent_drive_url ? (
+                                                        <a
+                                                            href={r.consent_drive_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors w-fit"
+                                                            title="Ver Constancia PDF en Google Drive"
+                                                        >
+                                                            <ExternalLink className="w-3.5 h-3.5" />
+                                                            Ver PDF
+                                                        </a>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => handleOpenConsentDrivePdf(r)}
+                                                            disabled={uploadingConsentId === r.id}
+                                                            className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 w-fit"
+                                                            title="Ver Constancia PDF en Google Drive"
+                                                        >
+                                                            {uploadingConsentId === r.id ? (
+                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                            ) : (
+                                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                            )}
+                                                            Ver PDF
+                                                        </button>
+                                                    )}
+                                                    <span className="text-[11px] font-semibold text-emerald-700">
+                                                        ✓ YO ACEPTO · {dt.full}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs text-slate-400">Registro anterior</span>
+                                            )}
+                                        </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                                 {filteredRegistrations.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="p-6 text-center text-slate-500">
+                                        <td colSpan={7} className="p-6 text-center text-slate-500">
                                             No hay trabajadores registrados con los filtros seleccionados.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {!loading && activeTab === 'control' && (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">
+                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                                <ClipboardCheck className="w-6 h-6 text-indigo-600" />
+                                Control de Capacitaciones del Personal
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Relación de personal que ya completó y aprobó su <strong>Inducción</strong>, <strong>Capacitación Obligatoria</strong> y formación de <strong>Subcomité / Comité y Vigía</strong>.
+                            </p>
+                        </div>
+                        <button
+                            onClick={exportControlToExcel}
+                            className="bg-emerald-600 text-white px-4 py-2.5 rounded-lg font-bold hover:bg-emerald-700 inline-flex items-center gap-2 text-sm shadow-sm"
+                        >
+                            <Download className="w-4 h-4" /> Exportar Control (.xlsx)
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal Capacitado</p>
+                            <p className="text-2xl font-black text-slate-800 mt-1">{personnelControlList.length}</p>
+                        </div>
+                        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+                            <p className="text-xs font-bold uppercase text-indigo-700">Con Inducción</p>
+                            <p className="text-2xl font-black text-indigo-900 mt-1">
+                                {personnelControlList.filter((p) => p.induccion.length > 0).length}
+                            </p>
+                        </div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                            <p className="text-xs font-bold uppercase text-emerald-700">Capacitación Obligatoria</p>
+                            <p className="text-2xl font-black text-emerald-900 mt-1">
+                                {personnelControlList.filter((p) => p.obligatoria.length > 0).length}
+                            </p>
+                        </div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                            <p className="text-xs font-bold uppercase text-amber-700">Subcomité / Vigía</p>
+                            <p className="text-2xl font-black text-amber-900 mt-1">
+                                {personnelControlList.filter((p) => p.comite.length > 0).length}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div className="flex flex-wrap gap-2">
+                            {[
+                                { key: 'all', label: 'Todos' },
+                                { key: 'induccion', label: 'Inducción' },
+                                { key: 'obligatoria', label: 'Capacitación Obligatoria' },
+                                { key: 'comite', label: 'Subcomité / Comité y Vigía' },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    onClick={() => setControlFilter(opt.key as any)}
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                                        controlFilter === opt.key
+                                            ? 'bg-indigo-600 text-white shadow-sm'
+                                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="relative md:w-72">
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={controlSearch}
+                                onChange={(e) => setControlSearch(e.target.value)}
+                                placeholder="Buscar por DNI, nombre o puesto..."
+                                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider">
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">DNI</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Apellidos y Nombres</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Puesto / Área</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Inducción</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Capacitación Obligatoria</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Subcomité / Comité y Vigía</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200 text-center">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredControlList.map((p) => (
+                                    <tr key={p.key} className="border-b border-slate-100 hover:bg-slate-50 align-top">
+                                        <td className="p-3.5 text-sm font-semibold text-slate-700 whitespace-nowrap">{p.dni}</td>
+                                        <td className="p-3.5 text-sm font-bold text-slate-800">{p.name}</td>
+                                        <td className="p-3.5 text-xs text-slate-600">{p.position}</td>
+                                        <td className="p-3.5 text-xs">
+                                            {p.induccion.length > 0 ? (
+                                                <div className="space-y-1">
+                                                    {p.induccion.map((c, idx) => (
+                                                        <div key={idx} className="inline-flex flex-col bg-indigo-50 border border-indigo-200 text-indigo-800 px-2.5 py-1 rounded-lg mr-1">
+                                                            <span className="font-bold">✓ {c.title}</span>
+                                                            <span className="text-[10px] text-indigo-600">{c.date} · Nota {c.score}/20</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-400">Pendiente</span>
+                                            )}
+                                        </td>
+                                        <td className="p-3.5 text-xs">
+                                            {p.obligatoria.length > 0 ? (
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {p.obligatoria.map((c, idx) => (
+                                                        <div key={idx} className="inline-flex flex-col bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1 rounded-lg">
+                                                            <span className="font-bold">✓ {c.title}</span>
+                                                            <span className="text-[10px] text-emerald-600">{c.date} · Nota {c.score}/20</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-400">Pendiente</span>
+                                            )}
+                                        </td>
+                                        <td className="p-3.5 text-xs">
+                                            {p.comite.length > 0 ? (
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {p.comite.map((c, idx) => (
+                                                        <div key={idx} className="inline-flex flex-col bg-amber-50 border border-amber-200 text-amber-900 px-2.5 py-1 rounded-lg">
+                                                            <span className="font-bold">✓ {c.title}</span>
+                                                            <span className="text-[10px] text-amber-700">{c.date} · Nota {c.score}/20</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-400">-</span>
+                                            )}
+                                        </td>
+                                        <td className="p-3.5 text-center whitespace-nowrap">
+                                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-black">
+                                                {p.allPassed.size}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filteredControlList.length === 0 && (
+                                    <tr>
+                                        <td colSpan={7} className="p-8 text-center text-slate-500">
+                                            No se encontró personal capacitado con los filtros seleccionados.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {!loading && activeTab === 'consents' && (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">
+                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                                <ShieldCheck className="w-6 h-6 text-emerald-600" />
+                                Declaraciones Juradas de Uso de Datos Personales
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Constancias firmadas de aceptación (&ldquo;YO ACEPTO&rdquo;) con fecha y hora exacta listas para imprimir o descargar en PDF ante cualquier consulta o auditoría.
+                            </p>
+                        </div>
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2 rounded-xl text-xs font-bold">
+                            Total aceptaciones registradas: {filteredConsents.length}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Buscar por DNI, Nombre, Celular o Correo</label>
+                            <div className="relative">
+                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    value={consentSearch}
+                                    onChange={(e) => setConsentSearch(e.target.value)}
+                                    placeholder="Ej: 72345678 o PEREZ GOMEZ..."
+                                    className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Filtrar por Fecha</label>
+                            <input
+                                type="date"
+                                value={consentDateFilter}
+                                onChange={(e) => setConsentDateFilter(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider">
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Fecha y Hora de Aceptación</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">DNI</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Apellidos y Nombres</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Contacto</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Estado</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Firma</th>
+                                    <th className="p-3.5 font-semibold border-b border-slate-200">Constancia</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredConsents.map((r, i) => {
+                                    const dt = formatConsentDateTime(r.consent_accepted_at || r.created_at);
+                                    return (
+                                        <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
+                                            <td className="p-3.5 text-xs whitespace-nowrap">
+                                                <div className="font-bold text-slate-800">{dt.fecha}</div>
+                                                <div className="text-slate-500">{dt.hora}</div>
+                                            </td>
+                                            <td className="p-3.5 text-sm font-semibold text-slate-700 whitespace-nowrap">{r.user_dni}</td>
+                                            <td className="p-3.5 text-sm">
+                                                <div className="font-semibold text-slate-800">{r.user_name}</div>
+                                                <div className="text-xs text-slate-500">{r.user_position || '-'}</div>
+                                            </td>
+                                            <td className="p-3.5 text-xs text-slate-600">
+                                                <div>{r.user_phone || '-'}</div>
+                                                <div className="text-slate-400">{r.user_email || 'Sin correo'}</div>
+                                            </td>
+                                            <td className="p-3.5 whitespace-nowrap">
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                                                    <CheckCircle className="w-3.5 h-3.5" />
+                                                    YO ACEPTO ({r.consent_version || DATA_CONSENT_VERSION})
+                                                </span>
+                                            </td>
+                                            <td className="p-3">
+                                                {r.user_signature ? (
+                                                    <img
+                                                        src={r.user_signature}
+                                                        alt={`Firma de ${r.user_name}`}
+                                                        className="h-10 max-w-[130px] object-contain border border-slate-200 rounded bg-white p-1"
+                                                    />
+                                                ) : (
+                                                    <span className="text-xs text-slate-400">Sin firma</span>
+                                                )}
+                                            </td>
+                                            <td className="p-3.5 whitespace-nowrap">
+                                                {r.consent_drive_url ? (
+                                                    <a
+                                                        href={r.consent_drive_url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                                                        title="Ver Constancia PDF en Google Drive"
+                                                    >
+                                                        <ExternalLink className="w-3.5 h-3.5" /> Ver PDF
+                                                    </a>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => handleOpenConsentDrivePdf(r)}
+                                                        disabled={uploadingConsentId === r.id}
+                                                        className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                                        title="Ver Constancia PDF en Google Drive"
+                                                    >
+                                                        {uploadingConsentId === r.id ? (
+                                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                        ) : (
+                                                            <ExternalLink className="w-3.5 h-3.5" />
+                                                        )}
+                                                        Ver PDF
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {filteredConsents.length === 0 && (
+                                    <tr>
+                                        <td colSpan={7} className="p-8 text-center text-slate-500">
+                                            No hay declaraciones juradas registradas con los filtros seleccionados.
                                         </td>
                                     </tr>
                                 )}
@@ -1047,6 +1921,131 @@ export default function AdminFormacionVirtual() {
                     </div>
                 </div>
             )}
+            {/* Modal para Ver / Imprimir Declaración Jurada de Uso de Datos */}
+            {viewingConsent && (() => {
+                const dt = formatConsentDateTime(viewingConsent.consent_accepted_at || viewingConsent.created_at);
+                const textBody = (viewingConsent.consent_text && viewingConsent.consent_text.trim()) || DATA_CONSENT_FULL_TEXT;
+                const paragraphs = textBody.split(/\n+/).filter((p: string) => p.trim().length > 0);
+                return (
+                    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+                            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 gap-3">
+                                <div>
+                                    <h3 className="text-base sm:text-lg font-black text-slate-800">
+                                        Constancia de Declaración Jurada — Uso de Datos
+                                    </h3>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Registro #{viewingConsent.id || '-'} | {viewingConsent.user_dni} — {viewingConsent.user_name}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        onClick={() => handleOpenConsentDrivePdf(viewingConsent)}
+                                        disabled={uploadingConsentId === viewingConsent.id}
+                                        className="inline-flex items-center gap-1.5 bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                                    >
+                                        {uploadingConsentId === viewingConsent.id ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                        )}
+                                        Ver PDF en Drive
+                                    </button>
+                                    <button
+                                        onClick={() => setViewingConsent(null)}
+                                        className="p-1.5 text-slate-500 hover:bg-slate-200 rounded-lg"
+                                    >
+                                        <X className="w-5 h-5" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+                                <div className="border-2 border-slate-800 rounded-lg overflow-hidden">
+                                    <div className="grid grid-cols-1 sm:grid-cols-4 bg-slate-100 border-b border-slate-800">
+                                        <div className="sm:col-span-3 p-3 text-center sm:border-r border-slate-800">
+                                            <p className="font-black text-xs sm:text-sm text-slate-900 leading-tight">{DATA_CONSENT_TITLE}</p>
+                                            <p className="text-[11px] text-slate-600 mt-1">{DATA_CONSENT_SUBTITLE}</p>
+                                        </div>
+                                        <div className="p-2.5 flex flex-col justify-center items-center text-[11px] font-bold text-slate-800">
+                                            <span>Código: DJ-SSOMA-DP</span>
+                                            <span>Versión: {viewingConsent.consent_version || DATA_CONSENT_VERSION}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 space-y-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Apellidos y Nombres:</span>
+                                                <span className="font-bold text-slate-900">{viewingConsent.user_name}</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Número de DNI:</span>
+                                                <span className="font-bold text-slate-900">{viewingConsent.user_dni}</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Puesto / Área:</span>
+                                                <span className="font-semibold text-slate-800">{viewingConsent.user_position || '-'}</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Número de Celular:</span>
+                                                <span className="font-semibold text-slate-800">{viewingConsent.user_phone || '-'}</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Correo Electrónico:</span>
+                                                <span className="font-semibold text-slate-800">{viewingConsent.user_email || 'No registrado'}</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 font-semibold block">Capacitación:</span>
+                                                <span className="font-semibold text-slate-800">{viewingConsent.training_title || 'Ingreso general al portal'}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed border border-slate-200 rounded-lg p-4">
+                                            {paragraphs.map((p: string, idx: number) => (
+                                                <p key={idx}>{p}</p>
+                                            ))}
+                                        </div>
+
+                                        <div className="bg-emerald-50 border-2 border-emerald-500 rounded-xl p-4">
+                                            <div className="flex items-center gap-2 text-emerald-800 font-black text-sm mb-1.5">
+                                                <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                                                <span>YO ACEPTO — AUTORIZACIÓN REGISTRADA EXPRESAMENTE</span>
+                                            </div>
+                                            <p className="text-xs text-slate-700 mb-3">{DATA_CONSENT_CHECKBOX_LABEL}</p>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2.5 border-t border-emerald-200 text-xs font-bold text-emerald-900">
+                                                <div>Fecha de aceptación: <span className="font-black">{dt.fecha}</span></div>
+                                                <div>Hora de aceptación: <span className="font-black">{dt.hora}</span></div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex justify-center pt-2">
+                                            <div className="border border-slate-300 rounded-xl p-4 w-72 text-center bg-white">
+                                                {viewingConsent.user_signature ? (
+                                                    <img
+                                                        src={viewingConsent.user_signature}
+                                                        alt={`Firma de ${viewingConsent.user_name}`}
+                                                        className="h-20 mx-auto object-contain mb-2"
+                                                    />
+                                                ) : (
+                                                    <div className="h-20 flex items-center justify-center text-xs text-slate-400 italic mb-2">
+                                                        Sin firma digital
+                                                    </div>
+                                                )}
+                                                <div className="border-t border-slate-500 pt-2">
+                                                    <p className="text-xs font-bold text-slate-900">{viewingConsent.user_name}</p>
+                                                    <p className="text-[11px] text-slate-600">DNI: {viewingConsent.user_dni}</p>
+                                                    <p className="text-[10px] text-slate-400 mt-0.5">Firma Digital del Participante</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 }
