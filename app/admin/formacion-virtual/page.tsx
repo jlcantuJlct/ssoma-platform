@@ -30,7 +30,7 @@ export default function AdminFormacionVirtual() {
 
     // Control de Capacitaciones State
     const [controlSearch, setControlSearch] = useState<string>('');
-    const [controlFilter, setControlFilter] = useState<'all' | 'induccion' | 'obligatoria' | 'comite'>('all');
+    const [controlFilter, setControlFilter] = useState<'all' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
 
     // Declaraciones Juradas (Consentimientos) State
     const [consentSearch, setConsentSearch] = useState<string>('');
@@ -216,8 +216,28 @@ export default function AdminFormacionVirtual() {
         }
     };
 
-    const filteredConsents = registrations.filter((r) => {
-        if (!isConsentAcceptedRecord(r)) return false;
+    // Deduplicar declaraciones juradas: 1 sola constancia por DNI (priorizando la que tiene enlace de Drive y fecha original)
+    const uniqueConsentMap = new Map<string, any>();
+    registrations.forEach((r) => {
+        if (!isConsentAcceptedRecord(r)) return;
+        const dniKey = String(r.user_dni || '').trim() || String(r.user_name || '').trim().toUpperCase();
+        if (!dniKey) return;
+        const existing = uniqueConsentMap.get(dniKey);
+        if (!existing) {
+            uniqueConsentMap.set(dniKey, r);
+        } else {
+            // Preferir el registro que tenga enlace en Drive; si ambos tienen (o ninguno), conservar el primero (id menor)
+            const existingHasDrive = Boolean(existing.consent_drive_url);
+            const currentHasDrive = Boolean(r.consent_drive_url);
+            if (!existingHasDrive && currentHasDrive) {
+                uniqueConsentMap.set(dniKey, r);
+            } else if (existingHasDrive === currentHasDrive && Number(r.id || 0) < Number(existing.id || 0)) {
+                uniqueConsentMap.set(dniKey, r);
+            }
+        }
+    });
+
+    const filteredConsents = Array.from(uniqueConsentMap.values()).filter((r) => {
         if (consentSearch.trim()) {
             const q = consentSearch.trim().toLowerCase();
             const matchName = String(r.user_name || '').toLowerCase().includes(q);
@@ -236,28 +256,65 @@ export default function AdminFormacionVirtual() {
         return true;
     });
 
-    // Agrupar personal capacitado para Control de Capacitaciones (Inducción, Obligatoria, Subcomité y Vigía)
-    const trainingCategoryById = new Map<number, string>();
-    trainings.forEach((t) => {
-        if (t?.id != null) trainingCategoryById.set(Number(t.id), String(t.category || ''));
-    });
+    // Agrupar capacitaciones activas en columnas de matriz:
+    // 1. Inducción | 2. Capacitación Obligatoria (Todos) | 3. Subcomité / Comité y Vigía | 4. Brigadistas | 5. Conducción Segura / Operadores
+    const activeMatrixTrainings = trainings.filter((t) => t.is_active !== false && t.is_active !== 0);
+
+    const classifyTrainingGroup = (t: any): 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion' => {
+        const normTitle = String(t?.title || '').toLowerCase();
+        const normCat = String(t?.category || '').toLowerCase();
+        if (/inducci[oó]n/.test(normTitle)) return 'induccion';
+        if (/comit[eé]|sub\s*comit|vig[ií]a/.test(normTitle) || /comit[eé]|sub\s*comit|vig[ií]a/.test(normCat)) {
+            return 'comite';
+        }
+        if (/brigadista|lucha\s+contra\s+incendio|evacuaci[oó]n|primeros\s+auxilios/.test(normTitle) || /brigadista/.test(normCat)) {
+            return 'brigadistas';
+        }
+        if (!normCat.trim() || normCat.includes('todos')) return 'obligatoria';
+        return 'conduccion';
+    };
+
+    const matrixGroups = {
+        induccion: activeMatrixTrainings.filter((t) => classifyTrainingGroup(t) === 'induccion'),
+        obligatoria: activeMatrixTrainings.filter((t) => classifyTrainingGroup(t) === 'obligatoria'),
+        comite: activeMatrixTrainings.filter((t) => classifyTrainingGroup(t) === 'comite'),
+        brigadistas: activeMatrixTrainings.filter((t) => classifyTrainingGroup(t) === 'brigadistas'),
+        conduccion: activeMatrixTrainings.filter((t) => classifyTrainingGroup(t) === 'conduccion'),
+    };
+
+    const allMatrixCourses = [
+        ...matrixGroups.induccion,
+        ...matrixGroups.obligatoria,
+        ...matrixGroups.comite,
+        ...matrixGroups.brigadistas,
+        ...matrixGroups.conduccion,
+    ];
+
+    const doesCourseApplyToWorker = (course: any, workerPosition: string): boolean => {
+        const rawCat = String(course?.category || 'Todos').trim();
+        if (!rawCat || rawCat.toLowerCase().includes('todos')) return true;
+        const pos = String(workerPosition || '').trim().toLowerCase();
+        if (!pos || pos === '-') return false;
+        const cats = rawCat.split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+        return cats.some((c) => pos.includes(c) || c.includes(pos));
+    };
 
     const personnelControlMap = new Map<string, {
         key: string;
         dni: string;
         name: string;
         position: string;
-        induccion: Array<{ title: string; date: string; score: number }>;
-        obligatoria: Array<{ title: string; date: string; score: number }>;
-        comite: Array<{ title: string; date: string; score: number }>;
-        allPassed: Map<string, { title: string; date: string; score: number }>;
+        passedByTrainingId: Map<number, { title: string; date: string; score: number }>;
+        passedByTitle: Map<string, { title: string; date: string; score: number }>;
+        induccionCount: number;
+        obligatoriaCount: number;
+        comiteCount: number;
+        brigadistasCount: number;
+        conduccionCount: number;
         lastDate: string;
     }>();
 
     results.forEach((r) => {
-        const isPassed = r.passed === true || r.passed === 1 || String(r.passed) === '1';
-        if (!isPassed) return;
-
         const cleanDni = String(r.user_dni || '').trim();
         const cleanName = String(r.user_name || '').trim().toUpperCase();
         const key = cleanDni || cleanName;
@@ -269,10 +326,13 @@ export default function AdminFormacionVirtual() {
                 dni: cleanDni || '-',
                 name: cleanName || '-',
                 position: r.user_position || '-',
-                induccion: [],
-                obligatoria: [],
-                comite: [],
-                allPassed: new Map(),
+                passedByTrainingId: new Map(),
+                passedByTitle: new Map(),
+                induccionCount: 0,
+                obligatoriaCount: 0,
+                comiteCount: 0,
+                brigadistasCount: 0,
+                conduccionCount: 0,
                 lastDate: r.created_at || '',
             });
         }
@@ -284,38 +344,63 @@ export default function AdminFormacionVirtual() {
             entry.lastDate = r.created_at;
         }
 
+        const isPassed = r.passed === true || r.passed === 1 || String(r.passed) === '1';
+        if (!isPassed) return;
+
+        const tId = Number(r.training_id);
         const courseTitle = String(r.training_title || '').trim();
-        const courseCat = trainingCategoryById.get(Number(r.training_id)) || '';
+        const normTitleKey = courseTitle.toLowerCase();
         const dateLabel = r.created_at ? new Date(r.created_at).toLocaleDateString('es-PE') : '-';
         const item = { title: courseTitle, date: dateLabel, score: Number(r.score || 0) };
 
-        const normTitle = courseTitle.toLowerCase();
-        const normCat = courseCat.toLowerCase();
-        const isInduccion = /inducci[oó]n/.test(normTitle);
-        const isComiteVigia =
-            /comit[eé]|sub\s*comit|vig[ií]a/.test(normTitle) ||
-            /comit[eé]|sub\s*comit|vig[ií]a/.test(normCat);
+        const alreadyRecorded =
+            (!isNaN(tId) && entry.passedByTrainingId.has(tId)) ||
+            entry.passedByTitle.has(normTitleKey);
 
-        if (!entry.allPassed.has(courseTitle)) {
-            entry.allPassed.set(courseTitle, item);
-            if (isInduccion) {
-                entry.induccion.push(item);
-            } else if (isComiteVigia) {
-                entry.comite.push(item);
-            } else {
-                entry.obligatoria.push(item);
-            }
+        if (!isNaN(tId) && !entry.passedByTrainingId.has(tId)) {
+            entry.passedByTrainingId.set(tId, item);
+        }
+        if (normTitleKey && !entry.passedByTitle.has(normTitleKey)) {
+            entry.passedByTitle.set(normTitleKey, item);
+        }
+
+        if (!alreadyRecorded) {
+            const matchedCourse = activeMatrixTrainings.find((t) => Number(t.id) === tId);
+            const grp = classifyTrainingGroup(matchedCourse || { title: courseTitle, category: '' });
+            if (grp === 'induccion') entry.induccionCount += 1;
+            else if (grp === 'comite') entry.comiteCount += 1;
+            else if (grp === 'brigadistas') entry.brigadistasCount += 1;
+            else if (grp === 'conduccion') entry.conduccionCount += 1;
+            else entry.obligatoriaCount += 1;
         }
     });
+
+    const getWorkerCourseStatus = (
+        worker: {
+            position: string;
+            passedByTrainingId: Map<number, { title: string; date: string; score: number }>;
+            passedByTitle: Map<string, { title: string; date: string; score: number }>;
+        },
+        course: any
+    ): { status: 'passed' | 'pending' | 'na'; info?: { title: string; date: string; score: number } } => {
+        const info =
+            worker.passedByTrainingId.get(Number(course.id)) ||
+            worker.passedByTitle.get(String(course.title || '').trim().toLowerCase());
+        if (info) return { status: 'passed', info };
+        if (!doesCourseApplyToWorker(course, worker.position)) return { status: 'na' };
+        return { status: 'pending' };
+    };
 
     const personnelControlList = Array.from(personnelControlMap.values()).sort((a, b) =>
         a.name.localeCompare(b.name, 'es')
     );
 
     const filteredControlList = personnelControlList.filter((p) => {
-        if (controlFilter === 'induccion' && p.induccion.length === 0) return false;
-        if (controlFilter === 'obligatoria' && p.obligatoria.length === 0) return false;
-        if (controlFilter === 'comite' && p.comite.length === 0) return false;
+        if (controlFilter === 'induccion' && p.induccionCount === 0) return false;
+        if (controlFilter === 'obligatoria' && p.obligatoriaCount === 0) return false;
+        if (controlFilter === 'comite' && p.comiteCount === 0) return false;
+        if (controlFilter === 'brigadistas' && p.brigadistasCount === 0) return false;
+        if (controlFilter === 'conduccion' && p.conduccionCount === 0) return false;
         if (controlSearch.trim()) {
             const q = controlSearch.trim().toLowerCase();
             const matchDni = p.dni.toLowerCase().includes(q);
@@ -331,15 +416,24 @@ export default function AdminFormacionVirtual() {
             alert('No hay registros para exportar');
             return;
         }
-        const rows = filteredControlList.map((p) => ({
-            'DNI': p.dni,
-            'Apellidos y Nombres': p.name,
-            'Puesto / Área': p.position,
-            'Inducción': p.induccion.length > 0 ? p.induccion.map((c) => `${c.title} (${c.date})`).join(' | ') : 'Pendiente',
-            'Capacitación Obligatoria': p.obligatoria.length > 0 ? p.obligatoria.map((c) => `${c.title} (${c.date})`).join(' | ') : 'Pendiente',
-            'Subcomité / Comité y Vigía': p.comite.length > 0 ? p.comite.map((c) => `${c.title} (${c.date})`).join(' | ') : 'No aplica / Pendiente',
-            'Total Aprobadas': p.allPassed.size,
-        }));
+        const rows = filteredControlList.map((p) => {
+            const row: Record<string, any> = {
+                'DNI': p.dni,
+                'Apellidos y Nombres': p.name,
+                'Puesto / Área': p.position,
+            };
+            allMatrixCourses.forEach((course) => {
+                const st = getWorkerCourseStatus(p, course);
+                row[course.title] =
+                    st.status === 'passed'
+                        ? `APROBADO (${st.info?.date || '-'})`
+                        : st.status === 'na'
+                            ? 'N/A'
+                            : 'PENDIENTE';
+            });
+            row['Total Aprobadas'] = p.passedByTitle.size;
+            return row;
+        });
         const ws = XLSX.utils.json_to_sheet(rows);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Control_Capacitaciones');
@@ -883,10 +977,10 @@ export default function AdminFormacionVirtual() {
                 </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-1.5 mb-6 border-b border-slate-200 pb-2 overflow-x-auto">
                 <button 
                     onClick={() => setActiveTab('list')}
-                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap shrink-0 ${activeTab === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     Lista de Capacitaciones
                 </button>
@@ -898,41 +992,41 @@ export default function AdminFormacionVirtual() {
                         setSelectedTrainingId(null);
                         setActiveTab('create');
                     }}
-                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'create' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap shrink-0 ${activeTab === 'create' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     <Plus className="inline w-4 h-4 mr-1" /> Nueva Capacitación
                 </button>
                 <button 
                     onClick={() => setActiveTab('results')}
-                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'results' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap shrink-0 ${activeTab === 'results' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     Reporte de Resultados
                 </button>
                 <button 
                     onClick={() => setActiveTab('registrations')}
-                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'registrations' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap shrink-0 ${activeTab === 'registrations' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
-                    Registro F-SIG-056 (Asistencia)
+                    Asistencia F-SIG-056
                 </button>
                 <button 
                     onClick={() => setActiveTab('control')}
-                    className={`px-4 py-2 font-medium rounded-t-lg inline-flex items-center gap-1.5 ${activeTab === 'control' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${activeTab === 'control' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     <ClipboardCheck className="w-4 h-4" />
                     Control de Capacitaciones
                 </button>
                 <button 
                     onClick={() => setActiveTab('consents')}
-                    className={`px-4 py-2 font-medium rounded-t-lg inline-flex items-center gap-1.5 ${activeTab === 'consents' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${activeTab === 'consents' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
                     <ShieldCheck className="w-4 h-4" />
-                    Declaraciones Juradas (Datos)
+                    Declaraciones Juradas
                 </button>
                 <button 
                     onClick={() => setActiveTab('licencias')}
-                    className={`px-4 py-2 font-medium rounded-t-lg ${activeTab === 'licencias' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    className={`px-3 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap shrink-0 ${activeTab === 'licencias' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                 >
-                    Control Licencia Interna (F-OP-022)
+                    Control de Licencias
                 </button>
             </div>
 
@@ -1463,14 +1557,10 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Área / Puesto</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Capacitación</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Firma</th>
-                                    <th className="p-4 font-semibold border-b border-slate-200">Aceptación Uso de Datos (SSOMA)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredRegistrations.map((r, i) => {
-                                    const accepted = isConsentAcceptedRecord(r);
-                                    const dt = formatConsentDateTime(r.consent_accepted_at || r.created_at);
-                                    return (
+                                {filteredRegistrations.map((r, i) => (
                                     <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
                                         <td className="p-4 text-sm text-slate-500 whitespace-nowrap">
                                             {r.created_at ? new Date(r.created_at).toLocaleString('es-PE') : '-'}
@@ -1490,49 +1580,11 @@ export default function AdminFormacionVirtual() {
                                                 <span className="text-xs text-slate-400">Sin firma</span>
                                             )}
                                         </td>
-                                        <td className="p-3 whitespace-nowrap">
-                                            {accepted ? (
-                                                <div className="flex flex-col gap-1">
-                                                    {r.consent_drive_url ? (
-                                                        <a
-                                                            href={r.consent_drive_url}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors w-fit"
-                                                            title="Ver Constancia PDF en Google Drive"
-                                                        >
-                                                            <ExternalLink className="w-3.5 h-3.5" />
-                                                            Ver PDF
-                                                        </a>
-                                                    ) : (
-                                                        <button
-                                                            onClick={() => handleOpenConsentDrivePdf(r)}
-                                                            disabled={uploadingConsentId === r.id}
-                                                            className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 w-fit"
-                                                            title="Ver Constancia PDF en Google Drive"
-                                                        >
-                                                            {uploadingConsentId === r.id ? (
-                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                            ) : (
-                                                                <ExternalLink className="w-3.5 h-3.5" />
-                                                            )}
-                                                            Ver PDF
-                                                        </button>
-                                                    )}
-                                                    <span className="text-[11px] font-semibold text-emerald-700">
-                                                        ✓ YO ACEPTO · {dt.full}
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <span className="text-xs text-slate-400">Registro anterior</span>
-                                            )}
-                                        </td>
                                     </tr>
-                                    );
-                                })}
+                                ))}
                                 {filteredRegistrations.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="p-6 text-center text-slate-500">
+                                        <td colSpan={6} className="p-6 text-center text-slate-500">
                                             No hay trabajadores registrados con los filtros seleccionados.
                                         </td>
                                     </tr>
@@ -1543,7 +1595,49 @@ export default function AdminFormacionVirtual() {
                 </div>
             )}
 
-            {!loading && activeTab === 'control' && (
+            {!loading && activeTab === 'control' && (() => {
+                const groupDefs = [
+                    {
+                        key: 'induccion',
+                        label: 'Inducción',
+                        headerBg: 'bg-indigo-700 text-white',
+                        subBg: 'bg-indigo-50 text-indigo-900',
+                        courses: matrixGroups.induccion,
+                    },
+                    {
+                        key: 'obligatoria',
+                        label: 'Capacitación Obligatoria',
+                        headerBg: 'bg-emerald-700 text-white',
+                        subBg: 'bg-emerald-50 text-emerald-900',
+                        courses: matrixGroups.obligatoria,
+                    },
+                    {
+                        key: 'comite',
+                        label: 'Subcomité / Comité y Vigía',
+                        headerBg: 'bg-amber-600 text-white',
+                        subBg: 'bg-amber-50 text-amber-900',
+                        courses: matrixGroups.comite,
+                    },
+                    {
+                        key: 'brigadistas',
+                        label: 'Brigadistas',
+                        headerBg: 'bg-rose-700 text-white',
+                        subBg: 'bg-rose-50 text-rose-900',
+                        courses: matrixGroups.brigadistas,
+                    },
+                    {
+                        key: 'conduccion',
+                        label: 'Conducción Segura / Operadores',
+                        headerBg: 'bg-violet-700 text-white',
+                        subBg: 'bg-violet-50 text-violet-900',
+                        courses: matrixGroups.conduccion,
+                    },
+                ];
+
+                const totalMatrixCols =
+                    4 + groupDefs.reduce((acc, g) => acc + Math.max(1, g.courses.length), 0);
+
+                return (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">
                     <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
                         <div>
@@ -1552,7 +1646,7 @@ export default function AdminFormacionVirtual() {
                                 Control de Capacitaciones del Personal
                             </h2>
                             <p className="text-xs text-slate-500 mt-1">
-                                Relación de personal que ya completó y aprobó su <strong>Inducción</strong>, <strong>Capacitación Obligatoria</strong> y formación de <strong>Subcomité / Comité y Vigía</strong>.
+                                Matriz por curso: <span className="font-bold text-emerald-700">✓ Aprobado</span> · <span className="font-bold text-rose-700">✕ Pendiente</span> · <span className="font-bold text-slate-500">N/A No aplica al puesto</span>.
                             </p>
                         </div>
                         <button
@@ -1565,36 +1659,38 @@ export default function AdminFormacionVirtual() {
 
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal Capacitado</p>
+                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal Evaluado</p>
                             <p className="text-2xl font-black text-slate-800 mt-1">{personnelControlList.length}</p>
                         </div>
                         <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
                             <p className="text-xs font-bold uppercase text-indigo-700">Con Inducción</p>
                             <p className="text-2xl font-black text-indigo-900 mt-1">
-                                {personnelControlList.filter((p) => p.induccion.length > 0).length}
+                                {personnelControlList.filter((p) => p.induccionCount > 0).length}
                             </p>
                         </div>
                         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
                             <p className="text-xs font-bold uppercase text-emerald-700">Capacitación Obligatoria</p>
                             <p className="text-2xl font-black text-emerald-900 mt-1">
-                                {personnelControlList.filter((p) => p.obligatoria.length > 0).length}
+                                {personnelControlList.filter((p) => p.obligatoriaCount > 0).length}
                             </p>
                         </div>
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                             <p className="text-xs font-bold uppercase text-amber-700">Subcomité / Vigía</p>
                             <p className="text-2xl font-black text-amber-900 mt-1">
-                                {personnelControlList.filter((p) => p.comite.length > 0).length}
+                                {personnelControlList.filter((p) => p.comiteCount > 0).length}
                             </p>
                         </div>
                     </div>
 
                     <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             {[
                                 { key: 'all', label: 'Todos' },
                                 { key: 'induccion', label: 'Inducción' },
                                 { key: 'obligatoria', label: 'Capacitación Obligatoria' },
-                                { key: 'comite', label: 'Subcomité / Comité y Vigía' },
+                                { key: 'comite', label: 'Subcomité / Vigía' },
+                                { key: 'brigadistas', label: 'Brigadistas' },
+                                { key: 'conduccion', label: 'Conducción Segura' },
                             ].map((opt) => (
                                 <button
                                     key={opt.key}
@@ -1609,90 +1705,151 @@ export default function AdminFormacionVirtual() {
                                 </button>
                             ))}
                         </div>
-                        <div className="relative md:w-72">
-                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                            <input
-                                type="text"
-                                value={controlSearch}
-                                onChange={(e) => setControlSearch(e.target.value)}
-                                placeholder="Buscar por DNI, nombre o puesto..."
-                                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
-                            />
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2 text-[11px] font-bold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                    <Check className="w-3 h-3" /> Aprobó
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300">
+                                    <X className="w-3 h-3" /> Pendiente
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-slate-500 border border-slate-300">
+                                    N/A
+                                </span>
+                            </div>
+                            <div className="relative md:w-64">
+                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    value={controlSearch}
+                                    onChange={(e) => setControlSearch(e.target.value)}
+                                    placeholder="Buscar por DNI, nombre o puesto..."
+                                    className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto border border-slate-200 rounded-xl">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider">
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">DNI</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">Apellidos y Nombres</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">Puesto / Área</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">Inducción</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">Capacitación Obligatoria</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200">Subcomité / Comité y Vigía</th>
-                                    <th className="p-3.5 font-semibold border-b border-slate-200 text-center">Total</th>
+                                <tr>
+                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 whitespace-nowrap">
+                                        DNI
+                                    </th>
+                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 min-w-[200px]">
+                                        Apellidos y Nombres
+                                    </th>
+                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 min-w-[150px]">
+                                        Puesto / Área
+                                    </th>
+                                    {groupDefs.map((g) => (
+                                        <th
+                                            key={g.key}
+                                            colSpan={Math.max(1, g.courses.length)}
+                                            className={`p-2.5 text-center font-black text-xs uppercase tracking-wider border-b border-r border-slate-300 ${g.headerBg}`}
+                                        >
+                                            {g.label}
+                                        </th>
+                                    ))}
+                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-800 text-white border-b border-slate-300 text-center whitespace-nowrap">
+                                        Total
+                                    </th>
+                                </tr>
+                                <tr>
+                                    {groupDefs.map((g) =>
+                                        g.courses.length > 0 ? (
+                                            g.courses.map((course: any) => (
+                                                <th
+                                                    key={course.id}
+                                                    className={`p-2 text-center font-bold text-[11px] leading-tight border-b border-r border-slate-300 min-w-[105px] max-w-[140px] ${g.subBg}`}
+                                                    title={`${course.title} (${course.category || 'Todos'})`}
+                                                >
+                                                    {course.title}
+                                                </th>
+                                            ))
+                                        ) : (
+                                            <th
+                                                key={`${g.key}-empty`}
+                                                className={`p-2 text-center font-medium text-[11px] italic border-b border-r border-slate-300 min-w-[95px] ${g.subBg} opacity-75`}
+                                            >
+                                                Sin cursos
+                                            </th>
+                                        )
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredControlList.map((p) => (
-                                    <tr key={p.key} className="border-b border-slate-100 hover:bg-slate-50 align-top">
-                                        <td className="p-3.5 text-sm font-semibold text-slate-700 whitespace-nowrap">{p.dni}</td>
-                                        <td className="p-3.5 text-sm font-bold text-slate-800">{p.name}</td>
-                                        <td className="p-3.5 text-xs text-slate-600">{p.position}</td>
-                                        <td className="p-3.5 text-xs">
-                                            {p.induccion.length > 0 ? (
-                                                <div className="space-y-1">
-                                                    {p.induccion.map((c, idx) => (
-                                                        <div key={idx} className="inline-flex flex-col bg-indigo-50 border border-indigo-200 text-indigo-800 px-2.5 py-1 rounded-lg mr-1">
-                                                            <span className="font-bold">✓ {c.title}</span>
-                                                            <span className="text-[10px] text-indigo-600">{c.date} · Nota {c.score}/20</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <span className="text-slate-400">Pendiente</span>
-                                            )}
+                                    <tr key={p.key} className="border-b border-slate-200 hover:bg-slate-50">
+                                        <td className="p-3 text-xs font-bold text-slate-700 border-r border-slate-200 whitespace-nowrap">
+                                            {p.dni}
                                         </td>
-                                        <td className="p-3.5 text-xs">
-                                            {p.obligatoria.length > 0 ? (
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {p.obligatoria.map((c, idx) => (
-                                                        <div key={idx} className="inline-flex flex-col bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1 rounded-lg">
-                                                            <span className="font-bold">✓ {c.title}</span>
-                                                            <span className="text-[10px] text-emerald-600">{c.date} · Nota {c.score}/20</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <span className="text-slate-400">Pendiente</span>
-                                            )}
+                                        <td className="p-3 text-xs font-bold text-slate-800 border-r border-slate-200">
+                                            {p.name}
                                         </td>
-                                        <td className="p-3.5 text-xs">
-                                            {p.comite.length > 0 ? (
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {p.comite.map((c, idx) => (
-                                                        <div key={idx} className="inline-flex flex-col bg-amber-50 border border-amber-200 text-amber-900 px-2.5 py-1 rounded-lg">
-                                                            <span className="font-bold">✓ {c.title}</span>
-                                                            <span className="text-[10px] text-amber-700">{c.date} · Nota {c.score}/20</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <span className="text-slate-400">-</span>
-                                            )}
+                                        <td className="p-3 text-xs text-slate-600 border-r border-slate-200">
+                                            {p.position}
                                         </td>
-                                        <td className="p-3.5 text-center whitespace-nowrap">
+                                        {groupDefs.map((g) =>
+                                            g.courses.length > 0 ? (
+                                                g.courses.map((course: any) => {
+                                                    const cell = getWorkerCourseStatus(p, course);
+                                                    return (
+                                                        <td
+                                                            key={`${p.key}-${course.id}`}
+                                                            className="p-2 text-center border-r border-slate-200 align-middle"
+                                                        >
+                                                            {cell.status === 'passed' ? (
+                                                                <div
+                                                                    className="inline-flex flex-col items-center justify-center"
+                                                                    title={`Aprobado el ${cell.info?.date} — Nota: ${cell.info?.score}/20`}
+                                                                >
+                                                                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500 text-white shadow-sm">
+                                                                        <Check className="w-4 h-4 stroke-[3]" />
+                                                                    </span>
+                                                                    <span className="text-[10px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
+                                                                        {cell.info?.date}
+                                                                    </span>
+                                                                </div>
+                                                            ) : cell.status === 'pending' ? (
+                                                                <span
+                                                                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500 text-white shadow-sm"
+                                                                    title={`Pendiente: ${course.title}`}
+                                                                >
+                                                                    <X className="w-4 h-4 stroke-[3]" />
+                                                                </span>
+                                                            ) : (
+                                                                <span
+                                                                    className="inline-flex items-center justify-center px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-400 text-[11px] font-bold"
+                                                                    title={`No aplica para el puesto ${p.position}`}
+                                                                >
+                                                                    N/A
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })
+                                            ) : (
+                                                <td
+                                                    key={`${p.key}-${g.key}-empty`}
+                                                    className="p-2 text-center border-r border-slate-200"
+                                                >
+                                                    <span className="text-[11px] text-slate-300">-</span>
+                                                </td>
+                                            )
+                                        )}
+                                        <td className="p-3 text-center whitespace-nowrap">
                                             <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-black">
-                                                {p.allPassed.size}
+                                                {p.passedByTitle.size}
                                             </span>
                                         </td>
                                     </tr>
                                 ))}
                                 {filteredControlList.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="p-8 text-center text-slate-500">
-                                            No se encontró personal capacitado con los filtros seleccionados.
+                                        <td colSpan={totalMatrixCols} className="p-8 text-center text-slate-500">
+                                            No se encontró personal evaluado con los filtros seleccionados.
                                         </td>
                                     </tr>
                                 )}
@@ -1700,7 +1857,8 @@ export default function AdminFormacionVirtual() {
                         </table>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {!loading && activeTab === 'consents' && (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">

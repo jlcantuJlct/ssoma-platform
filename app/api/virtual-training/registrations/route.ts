@@ -40,6 +40,30 @@ export async function GET(req: NextRequest) {
         await ensureRegistrationsTable();
         const workspace = getRequestWorkspace(req);
         const { searchParams } = new URL(req.url);
+        const checkConsentDni = searchParams.get('checkConsentDni');
+
+        // Verificar si un DNI ya aceptó la Declaración Jurada anteriormente (solo se pide una vez)
+        if (checkConsentDni) {
+            const cleanDni = String(checkConsentDni).replace(/[^0-9]/g, '').trim();
+            if (!cleanDni) {
+                return NextResponse.json({ success: true, hasConsent: false, consent: null });
+            }
+            const existingRows = await db.fetchAll(
+                `SELECT id, user_name, user_dni, consent_accepted, consent_accepted_at, consent_version, consent_text, consent_drive_url, created_at
+                 FROM virtual_training_registrations
+                 WHERE user_dni = ? AND consent_accepted = 1
+                 ORDER BY CASE WHEN consent_drive_url IS NOT NULL AND consent_drive_url != '' THEN 0 ELSE 1 END, id ASC
+                 LIMIT 1`,
+                [cleanDni]
+            );
+            const existing = existingRows[0] || null;
+            return NextResponse.json({
+                success: true,
+                hasConsent: Boolean(existing),
+                consent: existing,
+            });
+        }
+
         const trainingId = searchParams.get('trainingId');
         const date = searchParams.get('date'); // YYYY-MM-DD
 
@@ -98,19 +122,40 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ success: false, error: 'Nombre y DNI son obligatorios' }, { status: 400 });
         }
 
-        const acceptedFlag = consentAccepted ? 1 : 0;
-        const acceptedTimestamp = acceptedFlag
-            ? (consentAcceptedAt || new Date().toISOString())
-            : null;
+        const cleanDni = String(userDni).trim();
+
+        // Revisar si este DNI ya aceptó previamente la Declaración Jurada para no duplicar PDF ni pedir de nuevo
+        const prevConsentRows = await db.fetchAll(
+            `SELECT id, consent_accepted_at, consent_version, consent_text, consent_drive_url
+             FROM virtual_training_registrations
+             WHERE user_dni = ? AND consent_accepted = 1
+             ORDER BY CASE WHEN consent_drive_url IS NOT NULL AND consent_drive_url != '' THEN 0 ELSE 1 END, id ASC
+             LIMIT 1`,
+            [cleanDni]
+        );
+        const prevConsent = prevConsentRows[0] || null;
+        const alreadyConsented = Boolean(prevConsent);
+
+        const acceptedFlag = (alreadyConsented || consentAccepted) ? 1 : 0;
+        const acceptedTimestamp = alreadyConsented
+            ? (prevConsent.consent_accepted_at || new Date().toISOString())
+            : (acceptedFlag ? (consentAcceptedAt || new Date().toISOString()) : null);
+        const finalVersion = alreadyConsented
+            ? (prevConsent.consent_version || 'v1.0')
+            : (acceptedFlag ? (consentVersion || 'v1.0') : null);
+        const finalText = alreadyConsented
+            ? (prevConsent.consent_text || '')
+            : (acceptedFlag ? (consentText || '') : null);
+        const finalDriveUrl = alreadyConsented ? (prevConsent.consent_drive_url || null) : null;
         const normalizedPersonnelType = personnelType === 'nuevo' ? 'nuevo' : 'casa';
 
         const result = await db.execute(
             `INSERT INTO virtual_training_registrations
-                (user_name, user_dni, user_position, user_phone, user_email, user_signature, training_id, training_title, workspace, consent_accepted, consent_accepted_at, consent_version, consent_text, personnel_type)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (user_name, user_dni, user_position, user_phone, user_email, user_signature, training_id, training_title, workspace, consent_accepted, consent_accepted_at, consent_version, consent_text, consent_drive_url, personnel_type)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 userName.toUpperCase().trim(),
-                String(userDni).trim(),
+                cleanDni,
                 userPosition || '',
                 userPhone ? String(userPhone).trim() : '',
                 userEmail ? String(userEmail).trim() : '',
@@ -120,8 +165,9 @@ export async function POST(req: NextRequest) {
                 workspace,
                 acceptedFlag,
                 acceptedTimestamp,
-                acceptedFlag ? (consentVersion || 'v1.0') : null,
-                acceptedFlag ? (consentText || '') : null,
+                finalVersion,
+                finalText,
+                finalDriveUrl,
                 normalizedPersonnelType
             ]
         );
@@ -131,12 +177,17 @@ export async function POST(req: NextRequest) {
         if (!insertedId) {
             const latest = await db.fetchOne(
                 `SELECT id FROM virtual_training_registrations WHERE user_dni = ? AND workspace = ? ORDER BY id DESC LIMIT 1`,
-                [String(userDni).trim(), workspace]
+                [cleanDni, workspace]
             );
             insertedId = latest?.id || null;
         }
 
-        return NextResponse.json({ success: true, id: insertedId });
+        return NextResponse.json({
+            success: true,
+            id: insertedId,
+            alreadyConsented,
+            consentDriveUrl: finalDriveUrl,
+        });
     } catch (e: any) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }

@@ -35,14 +35,18 @@ export default function FormacionVirtualLogin() {
 
     const [isFetchingName, setIsFetchingName] = useState(false);
 
-    // Declaración Jurada / Consentimiento de Datos Personales
+    // Declaración Jurada / Consentimiento de Datos Personales (solo se pide una vez por DNI)
     const [consentChecked, setConsentChecked] = useState(false);
     const [consentAccepted, setConsentAccepted] = useState(false);
     const [consentAcceptedAt, setConsentAcceptedAt] = useState<string>("");
+    const [consentAlreadyOnFile, setConsentAlreadyOnFile] = useState(false);
     const [showConsentReviewModal, setShowConsentReviewModal] = useState(false);
 
-    // Tipo de Personal: 'casa' (SCTR) o 'nuevo' (Nuevo ingreso / Reingreso sin SCTR)
+    // Paso inicial: Tipo de Personal + verificación de DNI para saber si ya aceptó antes
     const [personnelType, setPersonnelType] = useState<'casa' | 'nuevo' | null>(null);
+    const [dniStepCompleted, setDniStepCompleted] = useState(false);
+    const [checkingConsent, setCheckingConsent] = useState(false);
+    const [identifyError, setIdentifyError] = useState("");
 
     // Signature Pad State
     const signatureCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -131,6 +135,43 @@ export default function FormacionVirtualLogin() {
         fetchNameByDni();
     }, [dni]);
 
+    const handleIdentifyContinue = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIdentifyError("");
+        if (!personnelType) {
+            setIdentifyError("Seleccione si es Personal de Casa o Personal Nuevo / Reingreso.");
+            return;
+        }
+        if (dni.trim().length !== 8) {
+            setIdentifyError("Ingrese un número de DNI válido de 8 dígitos.");
+            return;
+        }
+        setCheckingConsent(true);
+        try {
+            const res = await fetch(`/api/virtual-training/registrations?checkConsentDni=${encodeURIComponent(dni.trim())}`);
+            const data = await res.json();
+            if (data.success && data.hasConsent && data.consent) {
+                setConsentAccepted(true);
+                setConsentChecked(true);
+                setConsentAlreadyOnFile(true);
+                setConsentAcceptedAt(data.consent.consent_accepted_at || data.consent.created_at || "");
+            } else {
+                setConsentAccepted(false);
+                setConsentChecked(false);
+                setConsentAlreadyOnFile(false);
+                setConsentAcceptedAt("");
+            }
+            setDniStepCompleted(true);
+        } catch (err) {
+            console.error("Error verificando consentimiento previo:", err);
+            setConsentAccepted(false);
+            setConsentAlreadyOnFile(false);
+            setDniStepCompleted(true);
+        } finally {
+            setCheckingConsent(false);
+        }
+    };
+
     const handleAcceptConsent = () => {
         if (!consentChecked) return;
         const nowIso = new Date().toISOString();
@@ -189,33 +230,36 @@ export default function FormacionVirtualLogin() {
                     const regData = await regRes.json();
                     if (regData.success && regData.id) {
                         sessionStorage.setItem("vt_registration_id", String(regData.id));
-                        // Generar PDF de Declaración Jurada y subirlo automáticamente a Google Drive en segundo plano
-                        try {
-                            const { blob, filename } = generateConsentPdfBlob({
-                                id: regData.id,
-                                user_name: upperName,
-                                user_dni: dni,
-                                user_position: role,
-                                user_phone: phone.trim(),
-                                user_email: email.trim(),
-                                user_signature: signatureDataUrl,
-                                consent_accepted: 1,
-                                consent_accepted_at: finalConsentAt,
-                                consent_version: DATA_CONSENT_VERSION,
-                                consent_text: DATA_CONSENT_FULL_TEXT,
-                                created_at: finalConsentAt,
-                            });
-                            const fd = new FormData();
-                            fd.append("file", new File([blob], filename, { type: "application/pdf" }));
-                            fd.append("registrationId", String(regData.id));
-                            fd.append("userDni", dni);
-                            fd.append("userName", upperName);
-                            await fetch("/api/virtual-training/upload-consent", {
-                                method: "POST",
-                                body: fd,
-                            });
-                        } catch (pdfErr) {
-                            console.error("Error generando/subiendo PDF de declaración jurada:", pdfErr);
+                        // Subir PDF a Google Drive SOLO la primera vez que el participante acepta (si ya tenía constancia en Drive, no duplicar)
+                        const needsDriveUpload = !consentAlreadyOnFile && !regData.alreadyConsented && !regData.consentDriveUrl;
+                        if (needsDriveUpload) {
+                            try {
+                                const { blob, filename } = generateConsentPdfBlob({
+                                    id: regData.id,
+                                    user_name: upperName,
+                                    user_dni: dni,
+                                    user_position: role,
+                                    user_phone: phone.trim(),
+                                    user_email: email.trim(),
+                                    user_signature: signatureDataUrl,
+                                    consent_accepted: 1,
+                                    consent_accepted_at: finalConsentAt,
+                                    consent_version: DATA_CONSENT_VERSION,
+                                    consent_text: DATA_CONSENT_FULL_TEXT,
+                                    created_at: finalConsentAt,
+                                });
+                                const fd = new FormData();
+                                fd.append("file", new File([blob], filename, { type: "application/pdf" }));
+                                fd.append("registrationId", String(regData.id));
+                                fd.append("userDni", dni);
+                                fd.append("userName", upperName);
+                                await fetch("/api/virtual-training/upload-consent", {
+                                    method: "POST",
+                                    body: fd,
+                                });
+                            } catch (pdfErr) {
+                                console.error("Error generando/subiendo PDF de declaración jurada:", pdfErr);
+                            }
                         }
                     }
                 } catch (regErr) {
@@ -318,6 +362,146 @@ export default function FormacionVirtualLogin() {
         }
     };
 
+    if (!isValidated && !dniStepCompleted) {
+        return (
+            <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
+                <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+                    <div className="bg-indigo-700 p-6 sm:p-7 text-center">
+                        <div className="bg-white/20 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3">
+                            <BookOpen className="text-white w-7 h-7" />
+                        </div>
+                        <p className="text-indigo-200 text-[11px] font-bold uppercase tracking-widest mb-1">
+                            SCHOOL SSOMA — Plataforma de Capacitación
+                        </p>
+                        <h1 className="text-xl font-black text-white">
+                            Identificación del Participante
+                        </h1>
+                        <p className="text-indigo-100 text-xs mt-1.5">
+                            Seleccione su tipo de ingreso e ingrese su DNI para continuar.
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleIdentifyContinue} className="p-6 sm:p-7 space-y-4">
+                        <div>
+                            <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+                                1. Tipo de Personal
+                            </label>
+                            <div className="grid grid-cols-1 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => { setIdentifyError(""); setPersonnelType('casa'); }}
+                                    className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-start gap-3.5 cursor-pointer ${
+                                        personnelType === 'casa'
+                                            ? 'border-indigo-600 bg-indigo-50/70 shadow-sm'
+                                            : 'border-slate-200 hover:border-indigo-300'
+                                    }`}
+                                >
+                                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                                        personnelType === 'casa' ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'
+                                    }`}>
+                                        <Users className="w-5 h-5" />
+                                    </div>
+                                    <div className="flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h2 className="text-sm sm:text-base font-black text-slate-800">
+                                                Personal de Casa
+                                            </h2>
+                                            {personnelType === 'casa' && <CheckCircle className="w-5 h-5 text-indigo-600 shrink-0" />}
+                                        </div>
+                                        <p className="text-xs text-slate-600 mt-0.5">
+                                            Personal activo que figura en la relación oficial del <strong>SCTR</strong>.
+                                        </p>
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => { setIdentifyError(""); setPersonnelType('nuevo'); }}
+                                    className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-start gap-3.5 cursor-pointer ${
+                                        personnelType === 'nuevo'
+                                            ? 'border-emerald-600 bg-emerald-50/70 shadow-sm'
+                                            : 'border-slate-200 hover:border-emerald-300'
+                                    }`}
+                                >
+                                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                                        personnelType === 'nuevo' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-700'
+                                    }`}>
+                                        <UserPlus className="w-5 h-5" />
+                                    </div>
+                                    <div className="flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h2 className="text-sm sm:text-base font-black text-slate-800">
+                                                Personal Nuevo (Nuevo Ingreso o Reingreso)
+                                            </h2>
+                                            {personnelType === 'nuevo' && <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />}
+                                        </div>
+                                        <p className="text-xs text-slate-600 mt-0.5">
+                                            Personal de nuevo ingreso o reingreso que <strong>aún no figura en el SCTR</strong>.
+                                        </p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+                                2. Número de DNI
+                            </label>
+                            <div className="relative">
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <IdCard className="h-5 w-5 text-slate-400" />
+                                </div>
+                                <input
+                                    type="text"
+                                    required
+                                    value={dni}
+                                    onChange={(e) => {
+                                        setIdentifyError("");
+                                        setDni(e.target.value.replace(/[^0-9]/g, ''));
+                                    }}
+                                    maxLength={8}
+                                    className="block w-full pl-10 pr-20 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 outline-none font-semibold"
+                                    placeholder="Ej: 72345678"
+                                />
+                                <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                                    <VoiceDictation
+                                        onResult={(text) => setDni(text.replace(/[^0-9]/g, ''))}
+                                        onClear={() => setDni('')}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {identifyError && (
+                            <div className="bg-red-50 text-red-700 p-3 rounded-lg flex items-start text-xs font-semibold">
+                                <ShieldAlert className="w-4 h-4 mr-2 shrink-0 mt-0.5" />
+                                {identifyError}
+                            </div>
+                        )}
+
+                        <button
+                            type="submit"
+                            disabled={checkingConsent}
+                            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                        >
+                            {checkingConsent ? (
+                                <>
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                    <span>Verificando...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span>Continuar</span>
+                                    <ChevronRight className="w-5 h-5" />
+                                </>
+                            )}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        );
+    }
+
     if (!isValidated && !consentAccepted) {
         return (
             <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
@@ -333,7 +517,7 @@ export default function FormacionVirtualLogin() {
                             Declaración Jurada de Uso de Datos Personales
                         </h1>
                         <p className="text-indigo-100 text-xs mt-2">
-                            Antes de ingresar a la plataforma de capacitación, lea y acepte esta autorización obligatoria.
+                            Esta autorización se solicita una única vez. Léala y acéptela para ingresar a la plataforma.
                         </p>
                     </div>
 
@@ -395,81 +579,6 @@ export default function FormacionVirtualLogin() {
         );
     }
 
-    if (!isValidated && !personnelType) {
-        const consentDt = formatConsentDateTime(consentAcceptedAt);
-        return (
-            <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
-                <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-                    <div className="bg-indigo-700 p-6 sm:p-7 text-center">
-                        <div className="bg-white/20 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3">
-                            <Users className="text-white w-7 h-7" />
-                        </div>
-                        <p className="text-indigo-200 text-[11px] font-bold uppercase tracking-widest mb-1">
-                            SCHOOL SSOMA — Plataforma de Capacitación
-                        </p>
-                        <h1 className="text-xl font-black text-white">
-                            Seleccione su Tipo de Ingreso
-                        </h1>
-                        <p className="text-indigo-100 text-xs mt-1.5">
-                            Indique si usted ya trabaja en la empresa o si es personal de nuevo ingreso / reingreso.
-                        </p>
-                    </div>
-
-                    <div className="p-6 sm:p-7 space-y-4">
-                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-xs text-emerald-800">
-                            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>
-                                <strong>Declaración Jurada aceptada</strong> ({consentDt.full})
-                            </span>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => { setErrorMsg(""); setPersonnelType('casa'); }}
-                            className="w-full text-left p-4 sm:p-5 rounded-2xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition-all flex items-start gap-4 group cursor-pointer"
-                        >
-                            <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                                <Users className="w-6 h-6" />
-                            </div>
-                            <div className="flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-base font-black text-slate-800 group-hover:text-indigo-700">
-                                        1. Personal de Casa
-                                    </h2>
-                                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-indigo-600 shrink-0" />
-                                </div>
-                                <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                                    Personal antiguo o activo que ya labora actualmente y figura en la relación oficial del <strong>SCTR</strong>.
-                                </p>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => { setErrorMsg(""); setPersonnelType('nuevo'); }}
-                            className="w-full text-left p-4 sm:p-5 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all flex items-start gap-4 group cursor-pointer"
-                        >
-                            <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                                <UserPlus className="w-6 h-6" />
-                            </div>
-                            <div className="flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h2 className="text-base font-black text-slate-800 group-hover:text-emerald-700">
-                                        2. Personal Nuevo (Nuevo Ingreso o Reingreso)
-                                    </h2>
-                                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-emerald-600 shrink-0" />
-                                </div>
-                                <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                                    Personal que pasa inducción por nuevo ingreso o reingreso y <strong>aún no figura en el SCTR</strong>.
-                                </p>
-                            </div>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
     if (!isValidated) {
         const consentDt = formatConsentDateTime(consentAcceptedAt);
         return (
@@ -488,7 +597,11 @@ export default function FormacionVirtualLogin() {
                             <div className="flex items-start gap-2 min-w-0">
                                 <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                                 <div className="text-xs text-emerald-900 leading-tight">
-                                    <p className="font-bold">Declaración Jurada: YO ACEPTO</p>
+                                    <p className="font-bold">
+                                        {consentAlreadyOnFile
+                                            ? 'Declaración Jurada ya registrada'
+                                            : 'Declaración Jurada: YO ACEPTO'}
+                                    </p>
                                     <p className="text-[11px] text-emerald-700 mt-0.5">
                                         {consentDt.full}
                                     </p>
@@ -522,7 +635,7 @@ export default function FormacionVirtualLogin() {
                             </div>
                             <button
                                 type="button"
-                                onClick={() => { setPersonnelType(null); setErrorMsg(""); }}
+                                onClick={() => { setDniStepCompleted(false); setErrorMsg(""); }}
                                 className="text-[11px] font-bold underline shrink-0"
                             >
                                 Cambiar
@@ -750,7 +863,7 @@ export default function FormacionVirtualLogin() {
                         <p className="text-slate-500 mt-1">Bienvenido, {name.toUpperCase()}</p>
                     </div>
                     <button 
-                        onClick={() => { setIsValidated(false); setHasSignature(false); setConsentAccepted(false); setConsentChecked(false); setConsentAcceptedAt(""); setPersonnelType(null); sessionStorage.removeItem("vt_user_name"); sessionStorage.removeItem("vt_user_signature"); sessionStorage.removeItem("vt_registration_id"); sessionStorage.removeItem("vt_user_phone"); sessionStorage.removeItem("vt_user_email"); setFailedTrainings([]); }}
+                        onClick={() => { setIsValidated(false); setHasSignature(false); setConsentAccepted(false); setConsentChecked(false); setConsentAcceptedAt(""); setConsentAlreadyOnFile(false); setPersonnelType(null); setDniStepCompleted(false); sessionStorage.removeItem("vt_user_name"); sessionStorage.removeItem("vt_user_signature"); sessionStorage.removeItem("vt_registration_id"); sessionStorage.removeItem("vt_user_phone"); sessionStorage.removeItem("vt_user_email"); setFailedTrainings([]); }}
                         className="text-sm font-bold text-red-600 hover:bg-red-50 px-4 py-2 rounded-lg"
                     >
                         Cerrar Sesión
