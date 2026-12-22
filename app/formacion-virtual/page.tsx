@@ -35,7 +35,12 @@ import LicenciaInternaModal, {
     getLicenseQrImageUrl,
     toDisplayImageUrl,
 } from "@/components/LicenciaInternaModal";
-import { evaluateWorkerLicenseTrainings, isConductorOrOperador } from "@/lib/licenseRequirements";
+import {
+    evaluateWorkerLicenseTrainings,
+    isConductorOrOperador,
+    REQUIRED_LICENSE_TRAININGS,
+    normalizeText,
+} from "@/lib/licenseRequirements";
 import {
     DATA_CONSENT_CHECKBOX_LABEL,
     DATA_CONSENT_FULL_TEXT,
@@ -71,6 +76,8 @@ export default function FormacionVirtualLogin() {
     const [errorMsg, setErrorMsg] = useState("");
 
     const [trainings, setTrainings] = useState<any[]>([]);
+    const [allActiveTrainings, setAllActiveTrainings] = useState<any[]>([]);
+    const [wantsLicenseCourses, setWantsLicenseCourses] = useState<boolean>(false);
     const [failedTrainings, setFailedTrainings] = useState<any[]>([]);
     const [passedTrainingIds, setPassedTrainingIds] = useState<number[]>([]);
     const [completedCourses, setCompletedCourses] = useState<CompletedCourseItem[]>([]);
@@ -256,10 +263,35 @@ export default function FormacionVirtualLogin() {
             }
 
             const allTrainings = data.success && Array.isArray(data.trainings) ? data.trainings : [];
-            const activeTrainings = allTrainings.filter((t: any) => {
-                if (!t.is_active) return false;
+            const onlyActive = allTrainings.filter((t: any) => Boolean(t.is_active));
+            setAllActiveTrainings(onlyActive);
+
+            // Verificar si este usuario activó el acceso a cursos de Licencia Interna
+            let storedWantsLic = false;
+            try {
+                if (targetDni) {
+                    storedWantsLic =
+                        localStorage.getItem(`vt_wants_license_${targetDni}`) === "1" ||
+                        sessionStorage.getItem(`vt_wants_license_${targetDni}`) === "1";
+                }
+            } catch {}
+            setWantsLicenseCourses(storedWantsLic);
+
+            const isLicenseCourse = (t: any) => {
+                const nt = normalizeText(t.title);
+                const nc = normalizeText(t.category);
+                return (
+                    REQUIRED_LICENSE_TRAININGS.some((req) => req.matches(nt)) ||
+                    nc.includes("conductor") ||
+                    nc.includes("operador")
+                );
+            };
+
+            const activeTrainings = onlyActive.filter((t: any) => {
                 if (!t.category || t.category === "Todos") return true;
-                return t.category.includes("Todos") || t.category.includes(selectedRole);
+                if (t.category.includes("Todos") || t.category.includes(selectedRole)) return true;
+                if (storedWantsLic && isLicenseCourse(t)) return true;
+                return false;
             });
             setTrainings(activeTrainings);
 
@@ -1357,6 +1389,35 @@ export default function FormacionVirtualLogin() {
     }
 
     // ==================== PORTAL DE FORMACIÓN (USUARIO AUTENTICADO) ====================
+    const handleToggleLicenseCourses = () => {
+        const next = !wantsLicenseCourses;
+        setWantsLicenseCourses(next);
+        try {
+            if (dni) {
+                localStorage.setItem(`vt_wants_license_${dni}`, next ? "1" : "0");
+                sessionStorage.setItem(`vt_wants_license_${dni}`, next ? "1" : "0");
+            }
+        } catch {}
+
+        const isLicenseCourse = (t: any) => {
+            const nt = normalizeText(t.title);
+            const nc = normalizeText(t.category);
+            return (
+                REQUIRED_LICENSE_TRAININGS.some((req) => req.matches(nt)) ||
+                nc.includes("conductor") ||
+                nc.includes("operador")
+            );
+        };
+
+        const updated = allActiveTrainings.filter((t: any) => {
+            if (!t.category || t.category === "Todos") return true;
+            if (t.category.includes("Todos") || t.category.includes(role)) return true;
+            if (next && isLicenseCourse(t)) return true;
+            return false;
+        });
+        setTrainings(updated);
+    };
+
     const pendingTrainings = trainings.filter(
         (t) => !passedTrainingIds.includes(Number(t.id))
     );
@@ -1443,13 +1504,30 @@ export default function FormacionVirtualLogin() {
                         </div>
                     </div>
 
-                    <button
-                        onClick={handleLogout}
-                        className="inline-flex items-center justify-center gap-2 text-sm font-bold text-red-600 hover:bg-red-50 border border-red-200 px-4 py-2.5 rounded-xl transition-colors shrink-0 cursor-pointer"
-                    >
-                        <LogOut className="w-4 h-4" />
-                        Cerrar Sesión
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {!isConductorOrOperador(role) && (
+                            <button
+                                type="button"
+                                onClick={handleToggleLicenseCourses}
+                                className={`inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                                    wantsLicenseCourses
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                                        : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                                }`}
+                                title="Habilitar los cursos de conducción segura para tramitar Licencia Interna"
+                            >
+                                <ShieldCheck className="w-4 h-4" />
+                                {wantsLicenseCourses ? "Cursos de Licencia Activos ✓" : "Cursos para Licencia Interna"}
+                            </button>
+                        )}
+                        <button
+                            onClick={handleLogout}
+                            className="inline-flex items-center justify-center gap-2 text-sm font-bold text-red-600 hover:bg-red-50 border border-red-200 px-4 py-2.5 rounded-xl transition-colors shrink-0 cursor-pointer"
+                        >
+                            <LogOut className="w-4 h-4" />
+                            Cerrar Sesión
+                        </button>
+                    </div>
                 </div>
 
                 {/* Estado de Carga: "Espere un momento..." */}
@@ -1467,12 +1545,14 @@ export default function FormacionVirtualLogin() {
                     </div>
                 ) : (
                     <>
-                        {/* Banner de Licencia Interna (F-OP-022): solo para conductores/operadores y al aprobar las 4 capacitaciones obligatorias */}
+                        {/* Banner de Licencia Interna (F-OP-022): solo para conductores/operadores o personal que activó cursos de licencia */}
                         {(() => {
-                            const isDriver = isConductorOrOperador(
-                                role,
-                                completedCourses.map((c) => c.title)
-                            );
+                            const isDriver =
+                                wantsLicenseCourses ||
+                                isConductorOrOperador(
+                                    role,
+                                    completedCourses.map((c) => c.title)
+                                );
                             if (!isDriver && !existingLicense) return null;
 
                             const licenseEval = evaluateWorkerLicenseTrainings(

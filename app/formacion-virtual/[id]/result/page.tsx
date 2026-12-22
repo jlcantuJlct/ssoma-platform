@@ -76,8 +76,14 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
             })
             .catch(() => {});
 
-        // Verificar si el trabajador es conductor/operador y si ya completó las 4 capacitaciones obligatorias
-        setIsDriverProfile(isConductorOrOperador(role));
+        // Verificar si el trabajador es conductor/operador (o activó cursos de licencia) y si ya completó las 4 capacitaciones obligatorias
+        let optedIntoLicense = false;
+        try {
+            optedIntoLicense =
+                localStorage.getItem(`vt_wants_license_${dni}`) === "1" ||
+                sessionStorage.getItem(`vt_wants_license_${dni}`) === "1";
+        } catch {}
+        setIsDriverProfile(optedIntoLicense || isConductorOrOperador(role));
         fetch(`/api/virtual-training/results`)
             .then((r) => r.json())
             .then((d) => {
@@ -86,10 +92,12 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                         { dni, apellidos_nombres: name },
                         d.results
                     );
-                    const driverMatch = isConductorOrOperador(
-                        role,
-                        evalRes.approved_trainings.map((t) => t.title)
-                    );
+                    const driverMatch =
+                        optedIntoLicense ||
+                        isConductorOrOperador(
+                            role,
+                            evalRes.approved_trainings.map((t) => t.title)
+                        );
                     setIsDriverProfile(driverMatch);
                     setCanFillLicense(driverMatch && evalRes.can_generate_license);
                     setLicenseReqs(evalRes.requirements);
