@@ -35,6 +35,7 @@ import LicenciaInternaModal, {
     getLicenseQrImageUrl,
     toDisplayImageUrl,
 } from "@/components/LicenciaInternaModal";
+import { evaluateWorkerLicenseTrainings, isConductorOrOperador } from "@/lib/licenseRequirements";
 import {
     DATA_CONSENT_CHECKBOX_LABEL,
     DATA_CONSENT_FULL_TEXT,
@@ -1466,61 +1467,105 @@ export default function FormacionVirtualLogin() {
                     </div>
                 ) : (
                     <>
-                        {/* Banner de Licencia Interna (F-OP-022) */}
-                        {(passedTrainingIds.length > 0 || existingLicense) && (
-                            <div className="mb-8 bg-white border-2 border-indigo-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                    {existingLicense?.foto_url ? (
-                                        <img
-                                            src={toDisplayImageUrl(existingLicense.foto_url)}
-                                            alt="Foto licencia"
-                                            className="w-14 h-14 rounded-xl object-cover border-2 border-indigo-200 shrink-0"
-                                        />
-                                    ) : (
-                                        <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                                            <ShieldCheck className="w-7 h-7" />
-                                        </div>
-                                    )}
-                                    <div>
-                                        <h3 className="font-black text-slate-800 text-base">
-                                            {existingLicense
-                                                ? "Tu Licencia Interna (F-OP-022) está registrada"
-                                                : "¡Ya tienes una evaluación aprobada!"}
-                                        </h3>
-                                        <p className="text-xs text-slate-600 mt-0.5">
-                                            {existingLicense
-                                                ? `Estatus: ${existingLicense.estatus || "VIGENTE"} | Revalidación: ${existingLicense.fecha_revalidacion || "Pendiente"}. Puedes actualizar fechas, foto, licencia o DNI si renovaste.`
-                                                : "Puedes completar tus datos de licencia, foto, imágenes de licencia/DNI y generar tu QR sin repetir el examen."}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                    {existingLicense && (
-                                        <a
-                                            href={getLicenseQrImageUrl(
-                                                existingLicense.qr_data || buildLicenseQrText(existingLicense),
-                                                500
+                        {/* Banner de Licencia Interna (F-OP-022): solo para conductores/operadores y al aprobar las 4 capacitaciones obligatorias */}
+                        {(() => {
+                            const isDriver = isConductorOrOperador(
+                                role,
+                                completedCourses.map((c) => c.title)
+                            );
+                            if (!isDriver && !existingLicense) return null;
+
+                            const licenseEval = evaluateWorkerLicenseTrainings(
+                                { dni, apellidos_nombres: name },
+                                completedCourses.map((c) => ({
+                                    training_id: c.id,
+                                    training_title: c.title,
+                                    score: c.score,
+                                    passed: true,
+                                    created_at: c.date,
+                                    user_dni: dni,
+                                    user_name: name,
+                                }))
+                            );
+                            const completedReqCount = licenseEval.requirements.filter((r) => r.completed).length;
+
+                            if (licenseEval.can_generate_license || existingLicense) {
+                                return (
+                                    <div className="mb-8 bg-white border-2 border-indigo-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+                                        <div className="flex items-center gap-4">
+                                            {existingLicense?.foto_url ? (
+                                                <img
+                                                    src={toDisplayImageUrl(existingLicense.foto_url)}
+                                                    alt="Foto licencia"
+                                                    className="w-14 h-14 rounded-xl object-cover border-2 border-indigo-200 shrink-0"
+                                                />
+                                            ) : (
+                                                <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                                                    <ShieldCheck className="w-7 h-7" />
+                                                </div>
                                             )}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            download={`QR_Licencia_${dni}.png`}
-                                            className="inline-flex items-center gap-1.5 bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-slate-800"
-                                        >
-                                            <QrCode className="w-4 h-4" /> Ver / Descargar QR
-                                        </a>
-                                    )}
-                                    <button
-                                        onClick={() => setShowLicenseModal(true)}
-                                        className="inline-flex items-center gap-1.5 bg-violet-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-violet-700 shadow-sm cursor-pointer"
-                                    >
-                                        <ShieldCheck className="w-4 h-4" />
-                                        {existingLicense
-                                            ? "Actualizar / Renovar Licencia"
-                                            : "Completar Datos de la Licencia"}
-                                    </button>
-                                </div>
-                            </div>
-                        )}
+                                            <div>
+                                                <h3 className="font-black text-slate-800 text-base">
+                                                    {existingLicense
+                                                        ? "Tu Licencia Interna (F-OP-022) está registrada"
+                                                        : "¡Completaste las 4 capacitaciones obligatorias!"}
+                                                </h3>
+                                                <p className="text-xs text-slate-600 mt-0.5">
+                                                    {existingLicense
+                                                        ? `Estatus: ${existingLicense.estatus || "VIGENTE"} | Revalidación: ${existingLicense.fecha_revalidacion || "Pendiente"}. Puedes actualizar fechas, foto, licencia o DNI si renovaste.`
+                                                        : "Ya puedes completar tus datos de licencia interna, foto, imágenes de licencia/DNI y generar tu código QR."}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                            {existingLicense && (
+                                                <a
+                                                    href={getLicenseQrImageUrl(
+                                                        existingLicense.qr_data || buildLicenseQrText(existingLicense),
+                                                        500
+                                                    )}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    download={`QR_Licencia_${dni}.png`}
+                                                    className="inline-flex items-center gap-1.5 bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-slate-800"
+                                                >
+                                                    <QrCode className="w-4 h-4" /> Ver / Descargar QR
+                                                </a>
+                                            )}
+                                            <button
+                                                onClick={() => setShowLicenseModal(true)}
+                                                className="inline-flex items-center gap-1.5 bg-violet-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-violet-700 shadow-sm cursor-pointer"
+                                            >
+                                                <ShieldCheck className="w-4 h-4" />
+                                                {existingLicense
+                                                    ? "Actualizar / Renovar Licencia"
+                                                    : "Completar Datos de la Licencia"}
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            }
+
+                            if (completedReqCount > 0) {
+                                return (
+                                    <div className="mb-8 bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm">
+                                        <p className="text-xs font-black text-amber-900 uppercase tracking-wide">
+                                            Requisitos para Licencia Interna ({completedReqCount}/4 capacitaciones aprobadas)
+                                        </p>
+                                        <p className="text-xs text-amber-800 mt-1">
+                                            Al aprobar las 4 capacitaciones obligatorias se habilitará el formulario para llenar tus datos de licencia. Pendientes:
+                                        </p>
+                                        <ul className="list-disc pl-5 mt-1.5 text-xs font-semibold text-amber-900 space-y-0.5">
+                                            {licenseEval.missing_trainings.map((m, idx) => (
+                                                <li key={idx}>{m}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                );
+                            }
+
+                            return null;
+                        })()}
 
                         {/* Alerta de Cursos Desaprobados */}
                         {failedTrainings.length > 0 && (

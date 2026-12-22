@@ -5,6 +5,25 @@ import { useRouter } from "next/navigation";
 import { Printer, ChevronLeft, CheckCircle, XCircle, RotateCcw, MessageCircle, Mail, FileText, ShieldCheck } from "lucide-react";
 import { generatePrOp010Pdf, isConduccionSeguraTraining } from "@/lib/generatePrOp010Pdf";
 import LicenciaInternaModal from "@/components/LicenciaInternaModal";
+import { evaluateWorkerLicenseTrainings, isConductorOrOperador, RequirementStatus } from "@/lib/licenseRequirements";
+
+function normalizePeruWhatsAppPhone(rawPhone?: string | null): string {
+    let digits = String(rawPhone || '').replace(/[^0-9]/g, '').replace(/^00+/, '');
+    if (!digits) return '';
+    // Si tiene 9 dígitos (celular peruano), agregar 51 una sola vez
+    if (digits.length === 9) return `51${digits}`;
+    // Si ya tiene 11 dígitos y empieza con 51 (ej. 51949260281), usarlo tal cual
+    if (digits.length === 11 && digits.startsWith('51')) return digits;
+    // Si tiene dígitos duplicados al inicio (ej. 5151949260281 o 5195194926081), extraer los últimos 9 si empiezan con 9
+    if (digits.length > 11) {
+        const last9 = digits.slice(-9);
+        if (last9.startsWith('9')) return `51${last9}`;
+        while (digits.startsWith('51') && digits.length > 11) {
+            digits = digits.slice(2);
+        }
+    }
+    return digits;
+}
 
 export default function QuizResultPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -18,6 +37,10 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
     const [trainingTitle, setTrainingTitle] = useState("");
     const [exportingPdf, setExportingPdf] = useState(false);
     const [showLicenseModal, setShowLicenseModal] = useState(false);
+    const [canFillLicense, setCanFillLicense] = useState(false);
+    const [isDriverProfile, setIsDriverProfile] = useState(false);
+    const [licenseReqs, setLicenseReqs] = useState<RequirementStatus[]>([]);
+    const [missingLicenseReqs, setMissingLicenseReqs] = useState<string[]>([]);
 
     useEffect(() => {
         const name = sessionStorage.getItem("vt_user_name");
@@ -49,6 +72,28 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
             .then((d) => {
                 if (d.success && d.training?.title) {
                     setTrainingTitle(d.training.title);
+                }
+            })
+            .catch(() => {});
+
+        // Verificar si el trabajador es conductor/operador y si ya completó las 4 capacitaciones obligatorias
+        setIsDriverProfile(isConductorOrOperador(role));
+        fetch(`/api/virtual-training/results`)
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success && Array.isArray(d.results)) {
+                    const evalRes = evaluateWorkerLicenseTrainings(
+                        { dni, apellidos_nombres: name },
+                        d.results
+                    );
+                    const driverMatch = isConductorOrOperador(
+                        role,
+                        evalRes.approved_trainings.map((t) => t.title)
+                    );
+                    setIsDriverProfile(driverMatch);
+                    setCanFillLicense(driverMatch && evalRes.can_generate_license);
+                    setLicenseReqs(evalRes.requirements);
+                    setMissingLicenseReqs(evalRes.missing_trainings);
                 }
             })
             .catch(() => {});
@@ -122,11 +167,12 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
             `${result.passed ? '✅' : '❌'} *Estado:* ${result.passed ? 'APROBADO (SATISFACTORIO)' : 'DESAPROBADO (REQUIERE REINTENTO)'}`,
         ];
 
-        const cleanDigits = userPhone.replace(/[^0-9]/g, '');
-        const waPhone = cleanDigits.length === 9 ? `51${cleanDigits}` : cleanDigits;
-        const whatsappUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
+        const waPhone = normalizePeruWhatsAppPhone(userPhone);
+        const whatsappUrl = waPhone
+            ? `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`
+            : `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
         window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-        if (result.passed) {
+        if (result.passed && canFillLicense && isDriverProfile) {
             setShowLicenseModal(true);
         }
     };
@@ -149,7 +195,7 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
 
         const mailtoUrl = `mailto:${encodeURIComponent(userEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
         window.location.href = mailtoUrl;
-        if (result.passed) {
+        if (result.passed && canFillLicense) {
             setShowLicenseModal(true);
         }
     };
@@ -184,18 +230,15 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                     >
                         <Mail className="w-4 h-4 mr-2" /> Enviar por Correo
                     </button>
-                    <button
-                        onClick={() => result.passed && setShowLicenseModal(true)}
-                        disabled={!result.passed}
-                        title={result.passed ? "Registrar datos, foto y QR de licencia interna" : "Se activa al aprobar el examen"}
-                        className={`flex items-center px-4 py-2 rounded-lg font-bold transition-colors ${
-                            result.passed
-                                ? "bg-violet-600 text-white hover:bg-violet-700"
-                                : "bg-slate-200 text-slate-400 cursor-not-allowed"
-                        }`}
-                    >
-                        <ShieldCheck className="w-4 h-4 mr-2" /> Datos de la Licencia
-                    </button>
+                    {result.passed && canFillLicense && (
+                        <button
+                            onClick={() => setShowLicenseModal(true)}
+                            title="Has completado las 4 capacitaciones obligatorias. Registra tus datos, foto y QR de licencia interna."
+                            className="flex items-center px-4 py-2 rounded-lg font-bold transition-colors bg-violet-600 text-white hover:bg-violet-700 shadow-sm"
+                        >
+                            <ShieldCheck className="w-4 h-4 mr-2" /> Datos de la Licencia
+                        </button>
+                    )}
                     {isConduccionSeguraTraining(trainingTitle) && (
                         <button
                             onClick={handleExportPrOp010}
@@ -210,6 +253,12 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                         className="flex items-center bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 transition-colors"
                     >
                         <Printer className="w-4 h-4 mr-2" /> Imprimir Constancia
+                    </button>
+                    <button
+                        onClick={() => router.push("/formacion-virtual")}
+                        className="flex items-center bg-slate-800 text-white px-4 py-2 rounded-lg font-bold hover:bg-slate-900 transition-colors"
+                    >
+                        Finalizar
                     </button>
                 </div>
             </header>
@@ -230,6 +279,22 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                             >
                                 <RotateCcw className="w-5 h-5 mr-2" /> Rendir de Nuevo
                             </button>
+                        </div>
+                    )}
+
+                    {result.passed && isDriverProfile && !canFillLicense && missingLicenseReqs.length > 0 && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left print:hidden">
+                            <p className="text-xs font-black text-amber-900 uppercase tracking-wide mb-1">
+                                Progreso para habilitar Datos de Licencia Interna ({licenseReqs.filter((r) => r.completed).length}/4 aprobadas)
+                            </p>
+                            <p className="text-xs text-amber-800 mb-2">
+                                Para llenar tus datos de licencia interna debes aprobar las 4 capacitaciones obligatorias. Aún te falta aprobar:
+                            </p>
+                            <ul className="list-disc pl-5 text-xs text-amber-900 font-semibold space-y-0.5">
+                                {missingLicenseReqs.map((m, i) => (
+                                    <li key={i}>{m}</li>
+                                ))}
+                            </ul>
                         </div>
                     )}
 
@@ -342,6 +407,18 @@ export default function QuizResultPage({ params }: { params: { id: string } }) {
                                 <div className="border-t border-black w-48 mx-auto pt-2 font-bold text-sm">Firma del Supervisor SSOMA</div>
                             </div>
                         </div>
+                    </div>
+
+                    {/* Botón Finalizar para salir y volver al menú de capacitaciones */}
+                    <div className="p-6 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-center gap-3 print:hidden">
+                        <button
+                            type="button"
+                            onClick={() => router.push("/formacion-virtual")}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-8 py-3.5 rounded-xl font-black text-sm shadow-md transition-colors"
+                        >
+                            <ChevronLeft className="w-4 h-4" />
+                            Finalizar y Volver al Menú de Capacitaciones
+                        </button>
                     </div>
 
                     </div>

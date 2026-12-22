@@ -153,3 +153,46 @@ export function evaluateWorkerLicenseTrainings(
         can_generate_license: missing_trainings.length === 0,
     };
 }
+
+/**
+ * Determina si el trabajador corresponde al perfil de Conductor u Operador
+ * (ya sea por su cargo/puesto o porque ha llevado cursos de conducción/manejo defensivo).
+ */
+export function isConductorOrOperador(
+    role?: string | null,
+    courseTitles: string[] = []
+): boolean {
+    const r = normalizeText(role);
+    const driverKeywords = [
+        'conductor',
+        'chofer',
+        'operador',
+        'volquete',
+        'camion',
+        'camioneta',
+        'maquinaria',
+        'grua',
+        'excavadora',
+        'retroexcavadora',
+        'cargador',
+        'tractor',
+        'motoniveladora',
+        'rodillo',
+        'cisterna',
+        'transporte',
+        'vehiculo',
+    ];
+    if (r && driverKeywords.some((kw) => r.includes(kw))) {
+        return true;
+    }
+
+    // También aplica si llevó alguno de los 3 cursos de conducción/operación segura
+    const drivingReqs = REQUIRED_LICENSE_TRAININGS.filter((req) => req.id !== 'induccion_hombre_nuevo');
+    for (const title of courseTitles) {
+        const norm = normalizeText(title);
+        if (norm && drivingReqs.some((req) => req.matches(norm))) {
+            return true;
+        }
+    }
+    return false;
+}
