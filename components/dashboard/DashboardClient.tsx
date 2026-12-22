@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
 import { DashboardData, Section, Activity, AuditLog, MONTHS } from "@/lib/types";
 import { ActivityTable } from "./ActivityList";
 import { TableView } from "./TableView";
@@ -66,6 +67,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
 function DashboardContent({ initialData }: DashboardClientProps) {
     const searchParams = useSearchParams();
     const router = useRouter();
+    const { activeYear } = useAuth();
 
     // ELIMINAR DUPLICADOS: Filtrar secciones por ID único
     const uniqueSections = initialData.sections.filter((section, index, self) =>
@@ -76,7 +78,10 @@ function DashboardContent({ initialData }: DashboardClientProps) {
     const [activeSectionId, setActiveSectionId] = useState<string>(uniqueSections[0]?.id || '');
     const [viewMode, setViewMode] = useState<'cards' | 'grid'>('cards');
 
-    const [selectedYear, setSelectedYear] = useState(2026);
+    const [selectedYear, setSelectedYear] = useState(activeYear || 2026);
+    useEffect(() => {
+        if (activeYear) setSelectedYear(activeYear);
+    }, [activeYear]);
     const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
     const selectedMonthIndex = selectedMonths.length > 0 ? selectedMonths[0] : -1;
     const [evidenceModal, setEvidenceModal] = useState<{ activity: Activity, month: number } | null>(null);

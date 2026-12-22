@@ -63,12 +63,12 @@ export interface ObjetivoEstrategicoItem {
 }
 
 export default function ObjetivosPage() {
-    const { user } = useAuth();
+    const { user, activeYear } = useAuth();
     const activeWs = user?.workspace || 'Red Vial 6';
     const isLongitudinal = activeWs.toLowerCase().includes('longitudinal');
 
     const [objetivos, setObjetivos] = useState<ObjetivoEstrategicoItem[]>([]);
-    const [fechaActualizacion, setFechaActualizacion] = useState<string>('16 de enero 2026');
+    const [fechaActualizacion, setFechaActualizacion] = useState<string>(`16 de enero ${activeYear}`);
     const [fechaRevision, setFechaRevision] = useState<string>('Mensual');
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
@@ -106,27 +106,32 @@ export default function ObjetivosPage() {
         return undefined;
     };
 
-    // Cargar objetivos desde la BD o precargar oficiales de CASA
+    // Cargar objetivos desde la BD (con cancelación para evitar que respuestas de otro año sobrescriban el actual)
     useEffect(() => {
+        let cancelled = false;
         const loadData = async () => {
             setIsLoading(true);
+            setObjetivos([]);
             try {
-                const res = await fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}`);
+                const res = await fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
                 const data = await res.json();
-                if (data.success && Array.isArray(data.objetivos) && data.objetivos.length > 0) {
+                if (!cancelled && data.success && Array.isArray(data.objetivos)) {
                     setObjetivos(data.objetivos);
-                    if (data.fecha_actualizacion) setFechaActualizacion(data.fecha_actualizacion);
-                    if (data.fecha_revision) setFechaRevision(data.fecha_revision);
+                    setFechaActualizacion(data.fecha_actualizacion ?? '');
+                    setFechaRevision(data.fecha_revision ?? '');
                 }
             } catch (err) {
                 console.error("Error al cargar objetivos:", err);
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         };
 
         loadData();
-    }, [activeWs]);
+        return () => {
+            cancelled = true;
+        };
+    }, [activeWs, activeYear]);
 
     // Procesar archivo Excel subido con el formato exacto CASA
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -251,6 +256,7 @@ export default function ObjetivosPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     workspace: activeWs,
+                    year: activeYear,
                     objetivos: list,
                     fecha_actualizacion: fAct,
                     fecha_revision: fRev
@@ -391,8 +397,12 @@ export default function ObjetivosPage() {
                                 <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${isLongitudinal ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-orange-500/20 text-orange-400 border-orange-500/40'}`}>
                                     {activeWs}
                                 </span>
-                                <span className="bg-slate-800 text-slate-300 text-xs font-bold px-3 py-1 rounded-full border border-slate-700">
-                                    Año 2026
+                                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                                    activeYear >= 2027
+                                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                                }`}>
+                                    Año {activeYear}
                                 </span>
                             </div>
 

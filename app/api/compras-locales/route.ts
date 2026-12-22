@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
+import { filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tabla si no existe
 async function ensureTable() {
@@ -18,7 +19,7 @@ async function ensureTable() {
     `);
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
     try {
         await ensureTable();
         const records = await db.fetchAll('SELECT * FROM compras_locales ORDER BY date DESC');
@@ -39,7 +40,7 @@ export async function GET() {
             };
         });
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching compras_locales:', error);
         return NextResponse.json({ success: true, records: [] });

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 async function ensureTable() {
     await db.execute(`
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
             }
         }
         
-        return NextResponse.json({ success: true, records: uniqueRecords });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(uniqueRecords, req) });
     } catch (error: any) {
         console.error('Error fetching PMA records:', error);
         return NextResponse.json({ success: true, records: [] });

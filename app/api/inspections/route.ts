@@ -1,3 +1,4 @@
+import { filterRecordsByRequestYear } from '@/lib/workspace';
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
             };
         });
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching inspections:', error);
         return NextResponse.json({ success: true, records: [] });

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 export async function GET(req: NextRequest) {
     try {
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
             fileUrls: r.file_urls ? JSON.parse(r.file_urls) : (r.file_url ? [r.file_url] : [])
         }));
 
-        return NextResponse.json({ success: true, records: formattedRecords });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(formattedRecords, req) });
     } catch (error: any) {
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

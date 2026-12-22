@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
+import { filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tabla si no existe
 async function ensureTable() {
@@ -17,7 +18,7 @@ async function ensureTable() {
     `);
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
     try {
         await ensureTable();
         const records = await db.fetchAll('SELECT * FROM auxiliar_auths ORDER BY date DESC, id DESC');
@@ -30,7 +31,7 @@ export async function GET() {
             files: typeof r.files === 'string' ? JSON.parse(r.files) : (r.files || [])
         }));
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching Auxiliar Auths records:', error);
         return NextResponse.json({ success: true, records: [] });

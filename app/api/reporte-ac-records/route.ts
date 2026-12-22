@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 async function ensureTable() {
     await db.execute(`
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
         try { await db.execute("DELETE FROM reporte_ac_records WHERE record_id = '9999991'"); } catch (e) {}
         const workspace = getRequestWorkspace(req);
         const records = await db.fetchAll('SELECT * FROM reporte_ac_records WHERE workspace = ? ORDER BY date DESC, id DESC', [workspace]);
-        return NextResponse.json({ success: true, records });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(records, req) });
     } catch (error: any) {
         console.error('Error fetching Reporte A/C records:', error);
         return NextResponse.json({ success: true, records: [] });

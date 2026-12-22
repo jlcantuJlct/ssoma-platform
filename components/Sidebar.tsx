@@ -50,7 +50,7 @@ import { getAvailableWorkspaces, syncMasterLocationsToServer, getMasterLocations
 import NetworkHealthWidget from '@/components/dashboard/NetworkHealthWidget';
 
 export default function Sidebar() {
-    const { user, switchWorkspace } = useAuth();
+    const { user, activeYear, showPreviousYear, switchWorkspace, switchYear, toggleShowPreviousYear } = useAuth();
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
@@ -162,6 +162,57 @@ export default function Sidebar() {
                                 </option>
                             ))}
                         </select>
+
+                        {/* Selector Global de Año de Gestión */}
+                        <div className="mt-3">
+                            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    <Calendar size={11} className={activeYear >= 2027 ? "text-sky-400" : "text-emerald-400"} />
+                                    AÑO DE GESTIÓN
+                                </span>
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold border ${
+                                    activeYear >= 2027
+                                        ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                                        : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                                }`}>
+                                    {activeYear >= 2027 ? 'NUEVO AÑO' : 'VIGENTE'}
+                                </span>
+                            </div>
+                            <select
+                                value={activeYear}
+                                onChange={(e) => switchYear?.(Number(e.target.value))}
+                                className={`w-full bg-slate-900 border text-xs text-white rounded-lg px-2.5 py-2 font-bold transition-all outline-none cursor-pointer shadow-inner focus:ring-1 ${
+                                    activeYear >= 2027
+                                        ? "border-sky-500/60 hover:border-sky-400 focus:ring-sky-500"
+                                        : "border-slate-700 hover:border-emerald-500 focus:ring-emerald-500"
+                                }`}
+                                title="Cambiar el Año de Gestión en toda la plataforma"
+                            >
+                                <option value={2026} className="bg-slate-950 text-white py-1">📅 Año 2026 (Actual)</option>
+                                <option value={2027} className="bg-slate-950 text-white py-1">🗓️ Año 2027 (Planificación)</option>
+                                <option value={2028} className="bg-slate-950 text-white py-1">🗓️ Año 2028</option>
+                            </select>
+
+                            {activeYear >= 2027 && (
+                                <button
+                                    type="button"
+                                    onClick={() => toggleShowPreviousYear?.()}
+                                    className={`mt-2 w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition-all ${
+                                        showPreviousYear
+                                            ? "bg-amber-500/20 text-amber-300 border-amber-500/50 hover:bg-amber-500/30"
+                                            : "bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+                                    }`}
+                                    title={`Mostrar u ocultar información de referencia del año ${activeYear - 1}`}
+                                >
+                                    <span>{showPreviousYear ? `⚠️ Viendo ref. ${activeYear - 1}` : `👁️ Consultar año ${activeYear - 1}`}</span>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
+                                        showPreviousYear ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400"
+                                    }`}>
+                                        {showPreviousYear ? "ON" : "OFF"}
+                                    </span>
+                                </button>
+                            )}
+                        </div>
                     </div>
                 </div>
 

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 async function ensureTable() {
     await db.execute(`
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
         await ensureTable();
         const workspace = getRequestWorkspace(req);
         const records = await db.fetchAll('SELECT * FROM sctr_monthly_records WHERE workspace = ? ORDER BY year DESC, month DESC', [workspace]);
-        return NextResponse.json({ success: true, records });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(records, req) });
     } catch (e: any) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }

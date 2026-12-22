@@ -26,8 +26,9 @@ const DOCUMENT_TYPES = [
 ];
 
 export default function SSTMADocsPage() {
-    const { user } = useAuth();
+    const { user, activeYear } = useAuth();
     const [records, setRecords] = useState<any[]>([]);
+    const [yearFilterMode, setYearFilterMode] = useState<'all' | 'activeYear'>('activeYear');
     const [loading, setLoading] = useState(true);
     const [isAdding, setIsAdding] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
@@ -103,6 +104,16 @@ export default function SSTMADocsPage() {
             setIsUploading(false);
             if (e.target && e.target.type === 'file') e.target.value = '';
         }
+    };
+
+    const matchesDocFilters = (r: any) => {
+        if (filterDocType && r.documentType !== filterDocType) return false;
+        if (filterDate && r.date !== filterDate) return false;
+        if (yearFilterMode === 'activeYear') {
+            const d = String(r.date || '');
+            return d.startsWith(`${activeYear}-`) || d.endsWith(`/${activeYear}`);
+        }
+        return true;
     };
 
     const handleEdit = (rec: any) => {
@@ -220,10 +231,37 @@ export default function SSTMADocsPage() {
                                 <ShieldCheck className="text-cyan-500" size={24} />
                             </div>
                             <div>
-                                <h1 className="text-2xl md:text-4xl font-black text-white tracking-tighter">
-                                    Documentos de Gestión SSTMA
-                                </h1>
-                                <p className="text-xs text-cyan-400 font-bold uppercase tracking-widest">Control Central Documentario</p>
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="text-2xl md:text-4xl font-black text-white tracking-tighter">
+                                        Documentos de Gestión SSTMA
+                                    </h1>
+                                    <span className={`text-xs font-black px-3 py-1 rounded-full border ${
+                                        activeYear >= 2027
+                                            ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    }`}>
+                                        Gestión {activeYear}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                    <p className="text-xs text-cyan-400 font-bold uppercase tracking-widest">Control Central Documentario</p>
+                                    <div className="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[10px] font-bold">
+                                        <button
+                                            type="button"
+                                            onClick={() => setYearFilterMode('all')}
+                                            className={`px-2.5 py-1 rounded-md transition-colors ${yearFilterMode === 'all' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                                        >
+                                            Todos los vigentes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setYearFilterMode('activeYear')}
+                                            className={`px-2.5 py-1 rounded-md transition-colors ${yearFilterMode === 'activeYear' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                                        >
+                                            Solo año {activeYear}
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -389,14 +427,14 @@ export default function SSTMADocsPage() {
                         </h2>
                         <div className="flex items-center gap-2">
                             <div className="text-[10px] font-mono text-slate-500 bg-slate-950 px-3 py-1 rounded-full border border-slate-800">
-                                {records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate)).length} REGISTROS
+                                {records.filter(matchesDocFilters).length} REGISTROS
                             </div>
                             <button
                                 onClick={() => {
-                                    const filtered = records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate));
+                                    const filtered = records.filter(matchesDocFilters);
                                     setIsDownloading(true);
                                     exportTableToPDF(
-                                        'Documentos de Gestión SSTMA',
+                                        `Documentos de Gestión SSTMA (${yearFilterMode === 'activeYear' ? activeYear : 'Vigentes'})`,
                                         [
                                             { header: 'Fecha', dataKey: 'date' },
                                             { header: 'Documento', dataKey: 'documentType' },
@@ -405,17 +443,17 @@ export default function SSTMADocsPage() {
                                             { header: 'Descripción', dataKey: 'description' }
                                         ],
                                         filtered,
-                                        `SSTMA_Docs_${new Date().toISOString().split('T')[0]}.pdf`
+                                        `SSTMA_Docs_${activeYear}_${new Date().toISOString().split('T')[0]}.pdf`
                                     );
                                     setIsDownloading(false);
                                 }}
-                                disabled={isDownloading || records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate)).length === 0}
+                                disabled={isDownloading || records.filter(matchesDocFilters).length === 0}
                                 className="bg-slate-800 hover:bg-emerald-600 disabled:bg-slate-900 text-white px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-all border border-slate-700"
                             >
                                 <DownloadCloud size={14} /> PDF
                             </button>
                             <BatchDownloadZip 
-                                records={records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate))}
+                                records={records.filter(matchesDocFilters)}
                                 getUrls={(r) => r.fileUrls || []}
                                 getFilename={(r, i, total) => {
                                     return generateFilename(r.documentType, r.date, r.responsable, 'pdf', 'documento', r.zona, 'sstma').replace(/\.[^/.]+$/, "") + (total > 1 ? `_parte${i+1}` : "") + '.pdf';
@@ -483,12 +521,12 @@ export default function SSTMADocsPage() {
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {records.filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate)).length === 0 ? (
+                            {records.filter(matchesDocFilters).length === 0 ? (
                                 <div className="col-span-full text-center py-10 text-slate-500 text-xs font-bold uppercase tracking-widest">
-                                    No hay documentos registrados
+                                    No hay documentos registrados {yearFilterMode === 'activeYear' ? `para el año ${activeYear}` : ''}
                                 </div>
                             ) : records
-                                .filter(r => (!filterDocType || r.documentType === filterDocType) && (!filterDate || r.date === filterDate))
+                                .filter(matchesDocFilters)
                                 .map(rec => (
                                 <Card key={rec.id} className="bg-slate-950 border-slate-800 hover:border-cyan-500/30 transition-all">
                                     <div className="p-4">

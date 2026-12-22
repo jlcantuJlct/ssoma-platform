@@ -1,18 +1,21 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
+import { getRequestWorkspace, getRequestYear } from '@/lib/workspace';
 
 async function ensureTable() {
     await db.execute(`
         CREATE TABLE IF NOT EXISTS objetivos_anuales (
             id SERIAL PRIMARY KEY,
             workspace VARCHAR(100) NOT NULL,
+            year INTEGER DEFAULT 2026,
             data_json TEXT,
             fecha_actualizacion VARCHAR(100) DEFAULT '16 de enero 2026',
             fecha_revision VARCHAR(100) DEFAULT 'Mensual',
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     `);
+    try { await db.execute("ALTER TABLE objetivos_anuales ADD COLUMN year INTEGER DEFAULT 2026"); } catch (e) {}
 }
 
 // Datos predeterminados oficiales CASA
@@ -136,36 +139,49 @@ export const DEFAULT_CASA_OBJECTIVES = [
     }
 ];
 
-// GET - Obtener los objetivos del año para el workspace activo
+// GET - Obtener los objetivos del año para el workspace y año activos
 export async function GET(req: NextRequest) {
     try {
         await ensureTable();
-        const cookieWs = req.cookies.get('ssoma_workspace')?.value;
-        const queryWs = req.nextUrl.searchParams.get('workspace');
-        const workspace = queryWs || (cookieWs ? decodeURIComponent(cookieWs) : 'Red Vial 6');
+        const workspace = getRequestWorkspace(req);
+        const year = getRequestYear(req);
 
-        const record = await db.fetchOne('SELECT * FROM objetivos_anuales WHERE workspace = ? ORDER BY id DESC LIMIT 1', [workspace]);
+        const record = year === 2026
+            ? await db.fetchOne(
+                'SELECT * FROM objetivos_anuales WHERE workspace = ? AND (year = 2026 OR year IS NULL) ORDER BY id DESC LIMIT 1',
+                [workspace]
+            )
+            : await db.fetchOne(
+                'SELECT * FROM objetivos_anuales WHERE workspace = ? AND year = ? ORDER BY id DESC LIMIT 1',
+                [workspace, year]
+            );
 
-        let objetivos: any[] = DEFAULT_CASA_OBJECTIVES;
-        let fecha_actualizacion = '16 de enero 2026';
-        let fecha_revision = 'Mensual';
+        let objetivos: any[] = year === 2026 ? DEFAULT_CASA_OBJECTIVES : [];
+        let fecha_actualizacion = year === 2026 ? '16 de enero 2026' : '';
+        let fecha_revision = year === 2026 ? 'Mensual' : '';
 
         if (record && record.data_json) {
             try {
                 const parsed = JSON.parse(record.data_json);
-                if (Array.isArray(parsed) && parsed.length > 0) {
+                if (Array.isArray(parsed)) {
                     objetivos = parsed;
                 }
-                if (record.fecha_actualizacion) fecha_actualizacion = record.fecha_actualizacion;
-                if (record.fecha_revision) fecha_revision = record.fecha_revision;
+                if (record.fecha_actualizacion !== undefined && record.fecha_actualizacion !== null) {
+                    fecha_actualizacion = record.fecha_actualizacion;
+                }
+                if (record.fecha_revision !== undefined && record.fecha_revision !== null) {
+                    fecha_revision = record.fecha_revision;
+                }
             } catch (e) {
-                objetivos = DEFAULT_CASA_OBJECTIVES;
+                objetivos = year === 2026 ? DEFAULT_CASA_OBJECTIVES : [];
             }
         }
 
         return NextResponse.json({ 
             success: true, 
-            workspace, 
+            workspace,
+            year,
+            isNewYearTemplate: !record && year !== 2026,
             fecha_actualizacion,
             fecha_revision,
             objetivos 
@@ -174,7 +190,8 @@ export async function GET(req: NextRequest) {
         console.error('Error fetching objetivos anuales:', error);
         return NextResponse.json({ 
             success: true, 
-            workspace: 'Red Vial 6', 
+            workspace: 'Red Vial 6',
+            year: 2026,
             fecha_actualizacion: '16 de enero 2026',
             fecha_revision: 'Mensual',
             objetivos: DEFAULT_CASA_OBJECTIVES 
@@ -187,30 +204,33 @@ export async function POST(req: NextRequest) {
     try {
         await ensureTable();
         const body = await req.json();
-        const cookieWs = req.cookies.get('ssoma_workspace')?.value;
-        const workspace = body.workspace || (cookieWs ? decodeURIComponent(cookieWs) : 'Red Vial 6');
+        const workspace = body.workspace || getRequestWorkspace(req);
+        const year = Number(body.year) || getRequestYear(req);
         const objetivos = Array.isArray(body.objetivos) ? body.objetivos : [];
-        const fecha_actualizacion = body.fecha_actualizacion || '16 de enero 2026';
-        const fecha_revision = body.fecha_revision || 'Mensual';
+        const fecha_actualizacion = body.fecha_actualizacion !== undefined ? String(body.fecha_actualizacion) : (year === 2026 ? '16 de enero 2026' : '');
+        const fecha_revision = body.fecha_revision !== undefined ? String(body.fecha_revision) : (year === 2026 ? 'Mensual' : '');
 
-        const existing = await db.fetchOne('SELECT id FROM objetivos_anuales WHERE workspace = ?', [workspace]);
+        const existing = year === 2026
+            ? await db.fetchOne('SELECT id FROM objetivos_anuales WHERE workspace = ? AND (year = 2026 OR year IS NULL)', [workspace])
+            : await db.fetchOne('SELECT id FROM objetivos_anuales WHERE workspace = ? AND year = ?', [workspace, year]);
         const dataJson = JSON.stringify(objetivos);
 
         if (existing) {
             await db.execute(
-                'UPDATE objetivos_anuales SET data_json = ?, fecha_actualizacion = ?, fecha_revision = ?, updated_at = CURRENT_TIMESTAMP WHERE workspace = ?',
-                [dataJson, fecha_actualizacion, fecha_revision, workspace]
+                'UPDATE objetivos_anuales SET data_json = ?, fecha_actualizacion = ?, fecha_revision = ?, year = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                [dataJson, fecha_actualizacion, fecha_revision, year, existing.id]
             );
         } else {
             await db.execute(
-                'INSERT INTO objetivos_anuales (workspace, data_json, fecha_actualizacion, fecha_revision) VALUES (?, ?, ?, ?)',
-                [workspace, dataJson, fecha_actualizacion, fecha_revision]
+                'INSERT INTO objetivos_anuales (workspace, year, data_json, fecha_actualizacion, fecha_revision) VALUES (?, ?, ?, ?, ?)',
+                [workspace, year, dataJson, fecha_actualizacion, fecha_revision]
             );
         }
 
         return NextResponse.json({ 
-            success: true, 
-            message: 'Objetivos guardados exitosamente', 
+            success: true,
+            year,
+            message: `Objetivos del año ${year} guardados exitosamente`, 
             count: objetivos.length 
         });
     } catch (error: any) {

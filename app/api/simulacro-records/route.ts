@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, getRequestYear, filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tabla si no existe
 async function ensureTable() {
@@ -21,12 +21,16 @@ async function ensureTable() {
     try { await db.execute("ALTER TABLE simulacro_records ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch(e) {}
 }
 
-// GET - Obtener todos los registros de simulacros
+// GET - Obtener registros de simulacros filtrados por workspace y año activo
 export async function GET(req: NextRequest) {
     try {
         await ensureTable();
         const workspace = getRequestWorkspace(req);
-        const records = await db.fetchAll('SELECT * FROM simulacro_records WHERE workspace = ? ORDER BY date DESC, id DESC', [workspace]);
+        const year = getRequestYear(req);
+        const records = await db.fetchAll(
+            'SELECT * FROM simulacro_records WHERE workspace = ? ORDER BY date DESC, id DESC',
+            [workspace]
+        );
 
         const parsed = records.map((r: any) => ({
             id: r.id,
@@ -37,10 +41,10 @@ export async function GET(req: NextRequest) {
             fileUrl: r.file_url || ''
         }));
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, year, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching simulacro records:', error);
-        return NextResponse.json({ success: true, records: [] });
+        return NextResponse.json({ success: true, year: 2026, records: [] });
     }
 }
 

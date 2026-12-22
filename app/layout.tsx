@@ -10,6 +10,7 @@ import UserMenu from "@/components/UserMenu";
 import ActivityTracker from "@/components/ActivityTracker";
 import VoiceNavigator from "@/components/VoiceNavigator";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import YearContextBanner from "@/components/YearContextBanner";
 export const dynamic = 'force-dynamic';
 
 import { Providers } from "@/components/Providers";
@@ -48,6 +49,7 @@ export default function RootLayout({
             <ActivityTracker />
             <Sidebar />
             <main className="flex-1 overflow-y-auto h-screen relative bg-slate-950 pt-16 md:pt-0">
+                <YearContextBanner />
                 {children}
             </main>
             <AlertaBanner />

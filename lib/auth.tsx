@@ -80,12 +80,17 @@ export const USER_LIST: PublicUser[] = createUsersProxy(false);
 export const ALL_USER_LIST: PublicUser[] = createUsersProxy(true);
 
 export const AVAILABLE_WORKSPACES = ['Red Vial 6', 'Longitudinal tramo 4'] as const;
+export const AVAILABLE_YEARS = [2026, 2027, 2028] as const;
 
 interface AuthContextType {
     user: User | null;
+    activeYear: number;
+    showPreviousYear: boolean;
     login: (username: string, pass: string) => { success: boolean; error?: string };
     logout: () => void;
     switchWorkspace: (workspace: string) => void;
+    switchYear: (year: number) => void;
+    toggleShowPreviousYear: (show?: boolean) => void;
     sendRecoveryEmail: (username: string) => Promise<boolean>;
     updatePassword: (username: string, newPass: string) => boolean;
     recoverCredential: (username: string) => string | null;
@@ -101,6 +106,36 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
+    const [activeYear, setActiveYear] = useState<number>(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const storedYear = localStorage.getItem('ssoma_year');
+                const cookieMatch = document.cookie.match(/ssoma_year=(\d{4})/);
+                const parsed = parseInt(storedYear || cookieMatch?.[1] || '2026', 10);
+                if (!isNaN(parsed) && parsed >= 2020 && parsed <= 2050) return parsed;
+            } catch (e) {}
+        }
+        return 2026;
+    });
+
+    const [showPreviousYear, setShowPreviousYear] = useState<boolean>(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const stored = localStorage.getItem('ssoma_show_prev_year');
+                const cookieMatch = document.cookie.match(/ssoma_show_prev_year=(1|true)/i);
+                return stored === '1' || stored === 'true' || Boolean(cookieMatch);
+            } catch (e) {}
+        }
+        return false;
+    });
+
+    useEffect(() => {
+        try {
+            document.cookie = `ssoma_year=${activeYear}; path=/; max-age=31536000; SameSite=Lax`;
+            const effectiveShow = activeYear > 2026 && showPreviousYear;
+            document.cookie = `ssoma_show_prev_year=${effectiveShow ? '1' : '0'}; path=/; max-age=31536000; SameSite=Lax`;
+        } catch (e) {}
+    }, [activeYear, showPreviousYear]);
 
     // Inicializar usuarios desde localStorage si existe, sino usar INITIAL_USERS
     const [mockUsers, setMockUsers] = useState<typeof INITIAL_USERS>(() => {
@@ -251,6 +286,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         window.location.reload();
     };
 
+    const switchYear = (newYear: number) => {
+        if (isNaN(newYear) || newYear < 2020 || newYear > 2050) return;
+        setActiveYear(newYear);
+        localStorage.setItem('ssoma_year', String(newYear));
+        document.cookie = `ssoma_year=${newYear}; path=/; max-age=31536000; SameSite=Lax`;
+        // Al cambiar de año, siempre desactivar el modo histórico para no mezclar datos
+        setShowPreviousYear(false);
+        localStorage.setItem('ssoma_show_prev_year', '0');
+        document.cookie = `ssoma_show_prev_year=0; path=/; max-age=31536000; SameSite=Lax`;
+        window.location.reload();
+    };
+
+    const toggleShowPreviousYear = (forceVal?: boolean) => {
+        const next = typeof forceVal === 'boolean' ? forceVal : !showPreviousYear;
+        setShowPreviousYear(next);
+        localStorage.setItem('ssoma_show_prev_year', next ? '1' : '0');
+        document.cookie = `ssoma_show_prev_year=${next ? '1' : '0'}; path=/; max-age=31536000; SameSite=Lax`;
+        window.location.reload();
+    };
+
     // Simular envío de correo
     const sendRecoveryEmail = async (username: string) => {
         return new Promise<boolean>((resolve) => {
@@ -338,9 +393,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return (
         <AuthContext.Provider value={{
             user,
+            activeYear,
+            showPreviousYear,
             login,
             logout,
             switchWorkspace,
+            switchYear,
+            toggleShowPreviousYear,
             sendRecoveryEmail,
             updatePassword,
             recoverCredential,

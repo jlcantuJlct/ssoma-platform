@@ -7,7 +7,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyzUxEDgad2mc2t
 const BACKUP_FOLDER = "BACKUPS/Pesaje de Residuos";
 const BACKUP_FILE   = "pesaje_records_backup.csv";
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 async function ensureTable() {
     await db.execute(`
@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
             files: r.files ? (typeof r.files === 'string' ? JSON.parse(r.files) : r.files) : []
         }));
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching pesaje records:', error);
         return NextResponse.json({ success: false, error: error.message, records: [] }, { status: 500 });

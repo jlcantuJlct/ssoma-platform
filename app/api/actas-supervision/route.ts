@@ -4,7 +4,7 @@ import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
 import crypto from 'crypto';
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tablas si no existen
 async function ensureTables() {
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
 
         return NextResponse.json({ 
             success: true, 
-            actas, 
+            actas: filterRecordsByRequestYear(actas, req), 
             levantamientos,
             records: levantamientos // Alias para compatibilidad con el Robot (descarga de evidencias)
         });

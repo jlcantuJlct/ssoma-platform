@@ -720,7 +720,14 @@ export default function LicenciaInternaManager() {
                                     { src: toDisplayImageUrl(r.dni_img_url_2), title: `DNI 2 — ${r.apellidos_nombres}` },
                                 ].filter((d) => Boolean(d.src));
                                 return (
-                                    <tr key={r.id || idx} className="border-b border-slate-100 hover:bg-slate-50">
+                                    <tr
+                                        key={r.id || idx}
+                                        className={`border-b border-slate-200/80 transition-colors ${
+                                            idx % 2 === 0
+                                                ? "bg-sky-50 hover:bg-sky-100/80"
+                                                : "bg-white hover:bg-sky-50/70"
+                                        }`}
+                                    >
                                         <td className="px-2.5 py-2.5 font-bold text-slate-500">{idx + 1}</td>
                                         <td className="px-2.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap">{r.apellidos_nombres}</td>
                                         <td className="px-2.5 py-2.5 text-slate-700 whitespace-nowrap">{r.dni}</td>

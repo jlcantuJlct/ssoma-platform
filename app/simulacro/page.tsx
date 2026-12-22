@@ -44,7 +44,7 @@ const DEFAULT_DRILL_TYPES = [
 
 
 export default function SimulacroPage() {
-    const { user } = useAuth();
+    const { user, activeYear } = useAuth();
 
     // STATE
     const [records, setRecords] = useState<SimulacroRecord[]>([]);
@@ -113,7 +113,7 @@ export default function SimulacroPage() {
     useEffect(() => {
         const loadRecords = async () => {
             try {
-                const res = await fetch('/api/simulacro-records');
+                const res = await fetch(`/api/simulacro-records?year=${activeYear}`);
                 const data = await res.json();
                 if (data.success && Array.isArray(data.records)) {
                     setRecords(sanitizeRecords(data.records, ['responsible', 'drillType', 'location', 'date']));
@@ -293,9 +293,16 @@ export default function SimulacroPage() {
                 <div className="max-w-[1600px] mx-auto space-y-8">
                     <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900/80 p-6 rounded-2xl border border-slate-800 backdrop-blur-sm">
                         <div>
-                            <h1 className="text-3xl font-black text-white tracking-tighter mb-2 flex items-center gap-3">
+                            <h1 className="text-3xl font-black text-white tracking-tighter mb-2 flex items-center gap-3 flex-wrap">
                                 <Siren className="text-orange-500" size={32} />
                                 Control de Simulacros
+                                <span className={`text-xs font-black px-3 py-1 rounded-full border ${
+                                    activeYear >= 2027
+                                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                }`}>
+                                    Año {activeYear}
+                                </span>
                             </h1>
                             <p className="text-slate-400 font-medium">Registro y Evidencias de Ensayos de Emergencia</p>
                         </div>

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { logActivity } from '@/app/actions';
 
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Simulación de base de datos en memoria para desarrollo inicial. 
 // En producción, esto se sincroniza con localStorage en el cliente o una DB real.
@@ -11,7 +11,7 @@ let risstmaRecords: any[] = [];
 export async function GET(req: NextRequest) {
     const workspace = getRequestWorkspace(req);
     const filtered = risstmaRecords.filter(r => (r.workspace || 'Red Vial 6') === workspace);
-    return NextResponse.json({ success: true, records: filtered });
+    return NextResponse.json({ success: true, records: filterRecordsByRequestYear(filtered, req) });
 }
 
 export async function POST(req: NextRequest) {

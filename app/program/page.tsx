@@ -111,7 +111,8 @@ type ExecutedInspection = {
 };
 
 export default function ProgramPage() {
-    const { user, switchWorkspace } = useAuth();
+    const { user, activeYear, switchWorkspace } = useAuth();
+    const [isCloningYear, setIsCloningYear] = useState(false);
     const [selectedObjId, setSelectedObjId] = useState<string>('all');
     const [selectedMonitorMonths, setSelectedMonitorMonths] = useState<number[]>(() => {
         const m = new Date().getMonth();
@@ -488,13 +489,15 @@ export default function ProgramPage() {
                 // 1. Load annual program from cloud
                 const currentWs = user?.workspace || 'Red Vial 6';
                 const wsParam = encodeURIComponent(currentWs);
-                const progRes = await fetch(`/api/annual-program?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
+                const progRes = await fetch(`/api/annual-program?workspace=${wsParam}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
                 const progData = await progRes.json();
                 if (progData.success && progData.programData && Object.keys(progData.programData).length > 0) {
                     setProgramData(progData.programData);
                     localStorage.setItem('annual_program_data_' + currentWs, JSON.stringify(progData.programData));
                     localStorage.setItem('annual_program_data', JSON.stringify(progData.programData));
-                } else {
+                } else if (activeYear !== 2026) {
+                    setProgramData({});
+                    } else {
                     // Fallback to Red Vial 6 if current workspace returned empty
                     const fallbackRes = await fetch(`/api/annual-program?workspace=Red%20Vial%206&_t=${Date.now()}`, { cache: 'no-store' });
                     const fallbackData = await fallbackRes.json();
@@ -684,8 +687,8 @@ export default function ProgramPage() {
 
             // Si se pasa un objetivo específico, enviamos actualización atómica directa
             const payload = (objId && records)
-                ? { objectiveId: objId, records, workspace: currentWs }
-                : { programData: newProgramData, workspace: currentWs };
+                ? { objectiveId: objId, records, workspace: currentWs, year: activeYear }
+                : { programData: newProgramData, workspace: currentWs, year: activeYear };
 
             const res = await fetch('/api/annual-program', {
                 method: 'POST',
@@ -2068,7 +2071,7 @@ export default function ProgramPage() {
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `F-SIG-023_Programa_Anual_SSOMA_2026_${workspaceName.replace(/\s+/g, '_')}.xlsx`;
+            a.download = `F-SIG-023_Programa_Anual_SSOMA_${activeYear}_${workspaceName.replace(/\s+/g, '_')}.xlsx`;
             document.body.appendChild(a);
             a.click();
             a.remove();
@@ -2327,9 +2330,34 @@ export default function ProgramPage() {
                 <div className="p-6 border-b border-slate-800">
                     <h2 className="text-xl font-black text-white px-2 flex items-center gap-2">
                         <Calendar className="text-emerald-500" />
-                        Programa 2026
+                        Programa {activeYear}
                     </h2>
                     <p className="text-xs text-slate-500 px-2 mt-1">Selecciona un objetivo estratégico</p>
+                    {activeYear >= 2027 && (
+                        <button
+                            type="button"
+                            disabled={isCloningYear}
+                            onClick={async () => {
+                                const sourceYear = activeYear - 1;
+                                if (!window.confirm(`¿Deseas clonar la estructura de actividades de ${sourceYear} hacia ${activeYear} con ejecutados en 0?`)) return;
+                                setIsCloningYear(true);
+                                try {
+                                    const currentWs = user?.workspace || 'Red Vial 6';
+                                    const res = await fetch('/api/annual-program', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ action: 'clone_from_year', sourceYear, year: activeYear, workspace: currentWs })
+                                    });
+                                    const data = await res.json();
+                                    if (data.success) { alert(data.message); window.location.reload(); }
+                                    else { alert(data.error || 'No se pudo clonar.'); }
+                                } catch { alert('Error al clonar.'); } finally { setIsCloningYear(false); }
+                            }}
+                            className="mt-3 w-full bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/40 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors disabled:opacity-50"
+                        >
+                            {isCloningYear ? 'Clonando estructura...' : `📋 Clonar base de ${activeYear - 1} a ${activeYear}`}
+                        </button>
+                    )}
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-slate-700">
                     {/* Botón Maestro: Control Total Anual */}
@@ -2924,7 +2952,7 @@ export default function ProgramPage() {
                                         </div>
                                         <div className="flex items-baseline gap-2 mb-2">
                                             <span className="text-3xl font-black text-white font-mono">{consolidatedOverview.grandAnnualPercent}%</span>
-                                            <span className="text-xs text-slate-400">del programa 2026</span>
+                                            <span className="text-xs text-slate-400">del programa {activeYear}</span>
                                         </div>
                                         <div className="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden mb-2">
                                             <div

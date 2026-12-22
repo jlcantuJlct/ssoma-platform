@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tabla si no existe
 async function ensureTable() {
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
             fileUrl: r.file_url || ''
         }));
 
-        return NextResponse.json({ success: true, records: parsed });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(parsed, req) });
     } catch (error: any) {
         console.error('Error fetching brigadista records:', error);
         return NextResponse.json({ success: true, records: [] });
