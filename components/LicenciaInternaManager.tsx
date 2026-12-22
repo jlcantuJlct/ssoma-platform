@@ -1,8 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Download, Edit, Trash, Search, Loader2, Save, X, ShieldCheck, Camera, QrCode, User } from "lucide-react";
+import { Plus, Download, Edit, Trash, Search, Loader2, Save, X, ShieldCheck, Camera, QrCode, User, CreditCard, AlertTriangle, CheckCircle2, XCircle, GraduationCap } from "lucide-react";
 import { CONDUCTOR_EQUIPOS, OPERADOR_EQUIPOS, buildLicenseQrText, getLicenseQrImageUrl, compressPhotoFile, toDisplayImageUrl } from "./LicenciaInternaModal";
+import type { ApprovedTrainingItem, RequirementStatus } from "@/lib/licenseRequirements";
+import LicenciaCardGeneratorModal, {
+    LicenciaGlobalConfig,
+    DEFAULT_LICENCIA_GLOBAL_CONFIG,
+    TIPO_VEHICULO_OPTIONS,
+    addOneYearPe,
+    parseMtcFields,
+} from "./LicenciaCardGeneratorModal";
 
 interface LicenciaRecord {
     id?: number;
@@ -20,6 +28,8 @@ interface LicenciaRecord {
     equipo_3: string;
     record_conductor: string;
     clase_categoria_mtc: string;
+    numero_licencia_mtc?: string;
+    tipo_marca_vehiculo?: string;
     fecha_revalidacion_mtc: string;
     restricciones: string;
     estatus: string;
@@ -30,6 +40,10 @@ interface LicenciaRecord {
     licencia_img_url_2?: string;
     dni_img_url?: string;
     dni_img_url_2?: string;
+    approved_trainings?: ApprovedTrainingItem[];
+    training_requirements?: RequirementStatus[];
+    missing_trainings?: string[];
+    can_generate_license?: boolean;
 }
 
 const EMPTY_FORM: LicenciaRecord = {
@@ -47,6 +61,8 @@ const EMPTY_FORM: LicenciaRecord = {
     equipo_3: "x",
     record_conductor: "Limpio (Sin papeletas)",
     clase_categoria_mtc: "",
+    numero_licencia_mtc: "",
+    tipo_marca_vehiculo: "",
     fecha_revalidacion_mtc: "",
     restricciones: "S/R",
     estatus: "VIGENTE",
@@ -59,6 +75,8 @@ const EMPTY_FORM: LicenciaRecord = {
     dni_img_url_2: "",
 };
 
+const DEFAULT_GLOBAL_CONFIG: LicenciaGlobalConfig = DEFAULT_LICENCIA_GLOBAL_CONFIG;
+
 export default function LicenciaInternaManager() {
     const [records, setRecords] = useState<LicenciaRecord[]>([]);
     const [loading, setLoading] = useState(true);
@@ -70,11 +88,27 @@ export default function LicenciaInternaManager() {
     const [form, setForm] = useState<LicenciaRecord>(EMPTY_FORM);
     const [lookingUpDni, setLookingUpDni] = useState(false);
     const [qrModalRecord, setQrModalRecord] = useState<LicenciaRecord | null>(null);
+    const [licenseCardRecord, setLicenseCardRecord] = useState<LicenciaRecord | null>(null);
+    const [missingModalRecord, setMissingModalRecord] = useState<LicenciaRecord | null>(null);
+    const [globalConfig, setGlobalConfig] = useState<LicenciaGlobalConfig>(DEFAULT_GLOBAL_CONFIG);
     const [zoomedImage, setZoomedImage] = useState<{ src: string; title: string } | null>(null);
 
     useEffect(() => {
         fetchRecords();
+        fetchGlobalConfig();
     }, []);
+
+    const fetchGlobalConfig = async () => {
+        try {
+            const res = await fetch("/api/virtual-training/licencias-config");
+            const data = await res.json();
+            if (data.success && data.config) {
+                setGlobalConfig(data.config);
+            }
+        } catch (err) {
+            console.error("Error fetching licencia config:", err);
+        }
+    };
 
     const fetchRecords = async () => {
         setLoading(true);
@@ -143,6 +177,7 @@ export default function LicenciaInternaManager() {
     };
 
     const handleEdit = (rec: LicenciaRecord) => {
+        const parsedMtc = parseMtcFields(rec);
         setForm({
             apellidos_nombres: rec.apellidos_nombres || "",
             dni: rec.dni || "",
@@ -157,7 +192,9 @@ export default function LicenciaInternaManager() {
             equipo_2: rec.equipo_2 || "x",
             equipo_3: rec.equipo_3 || "x",
             record_conductor: rec.record_conductor || "",
-            clase_categoria_mtc: rec.clase_categoria_mtc || "",
+            clase_categoria_mtc: parsedMtc.categoriaMtc || "",
+            numero_licencia_mtc: parsedMtc.numeroLicenciaMtc || "",
+            tipo_marca_vehiculo: rec.tipo_marca_vehiculo || "",
             fecha_revalidacion_mtc: rec.fecha_revalidacion_mtc || "",
             restricciones: rec.restricciones || "S/R",
             estatus: rec.estatus || "VIGENTE",
@@ -352,23 +389,31 @@ export default function LicenciaInternaManager() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-slate-600 mb-1">F. Emisión</label>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">F. Emisión (CASA)</label>
                             <input
                                 type="text"
                                 value={form.fecha_emision}
-                                onChange={(e) => setForm({ ...form, fecha_emision: e.target.value })}
-                                placeholder="dd/mm/aaaa o Pendiente"
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const autoRev = addOneYearPe(val);
+                                    setForm((prev) => ({
+                                        ...prev,
+                                        fecha_emision: val,
+                                        ...(autoRev ? { fecha_revalidacion: autoRev } : {}),
+                                    }));
+                                }}
+                                placeholder="Se asigna al imprimir (o dd/mm/aaaa)"
                                 className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                             />
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-slate-600 mb-1">F. Revalidación</label>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">F. Revalidación CASA (+1 año)</label>
                             <input
                                 type="text"
                                 value={form.fecha_revalidacion}
                                 onChange={(e) => setForm({ ...form, fecha_revalidacion: e.target.value })}
-                                placeholder="dd/mm/aaaa o Pendiente"
+                                placeholder="Se asigna al imprimir (o dd/mm/aaaa)"
                                 className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                             />
                         </div>
@@ -464,14 +509,42 @@ export default function LicenciaInternaManager() {
                         </div>
 
                         <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">N° Licencia MTC</label>
+                            <input
+                                type="text"
+                                value={form.numero_licencia_mtc || ""}
+                                onChange={(e) => setForm({ ...form, numero_licencia_mtc: e.target.value.toUpperCase() })}
+                                placeholder="Ej: Q44061256"
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
+                            />
+                        </div>
+
+                        <div>
                             <label className="block text-xs font-bold text-slate-600 mb-1">Clase y Categoría MTC</label>
                             <input
                                 type="text"
                                 value={form.clase_categoria_mtc}
                                 onChange={(e) => setForm({ ...form, clase_categoria_mtc: e.target.value })}
-                                placeholder="Ej: A3C / A2B / AIIC y A4"
+                                placeholder="Ej: A-IIIc / A-IIb / A-I"
                                 className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                             />
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 mb-1">Tipo o Marca del Vehículo</label>
+                            <select
+                                value={form.tipo_marca_vehiculo || ""}
+                                onChange={(e) => setForm({ ...form, tipo_marca_vehiculo: e.target.value })}
+                                className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                                <option value="">-- Seleccionar --</option>
+                                {TIPO_VEHICULO_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                                {form.tipo_marca_vehiculo && !TIPO_VEHICULO_OPTIONS.includes(form.tipo_marca_vehiculo) && (
+                                    <option value={form.tipo_marca_vehiculo}>{form.tipo_marca_vehiculo}</option>
+                                )}
+                            </select>
                         </div>
 
                         <div>
@@ -610,20 +683,22 @@ export default function LicenciaInternaManager() {
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[130px]">Cargo</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Empresa</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Área</th>
-                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">F. Emisión</th>
-                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">F. Reval.</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">F. Emisión (CASA)</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">F. Reval. (CASA)</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Tipo Actividad</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Categoría</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[140px]">Equipos (1/2/3)</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Récord</th>
-                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Licencia MTC</th>
-                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Reval. MTC</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">N° Licencia MTC</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Clase y Categoría de Licencia MTC</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Fecha Revalidación MTC</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Restricciones</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap">Estatus</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[140px]">Observaciones</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[60px]">Foto</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[64px]">QR</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[175px]">Licencia / DNI</th>
+                                <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap min-w-[135px] text-center">Generación de Licencia</th>
                                 <th className="px-2.5 py-2.5 font-bold border-b whitespace-nowrap text-right min-w-[76px]">Acciones</th>
                             </tr>
                         </thead>
@@ -660,7 +735,8 @@ export default function LicenciaInternaManager() {
                                             {[r.equipo_1, r.equipo_2, r.equipo_3].filter((v) => v && v !== "x").join(" / ") || "-"}
                                         </td>
                                         <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">{r.record_conductor || "-"}</td>
-                                        <td className="px-2.5 py-2.5 font-semibold text-slate-700 whitespace-nowrap">{r.clase_categoria_mtc || "-"}</td>
+                                        <td className="px-2.5 py-2.5 font-semibold text-slate-700 whitespace-nowrap">{parseMtcFields(r).numeroLicenciaMtc || "-"}</td>
+                                        <td className="px-2.5 py-2.5 font-semibold text-slate-700 whitespace-nowrap">{parseMtcFields(r).categoriaMtc || "-"}</td>
                                         <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">{r.fecha_revalidacion_mtc || "-"}</td>
                                         <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">{r.restricciones || "-"}</td>
                                         <td className="px-2.5 py-2.5 whitespace-nowrap">
@@ -718,6 +794,29 @@ export default function LicenciaInternaManager() {
                                                 <span className="text-[10px] text-slate-400">Sin adjuntos</span>
                                             )}
                                         </td>
+                                        <td className="px-2.5 py-2 whitespace-nowrap text-center">
+                                            {r.can_generate_license ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLicenseCardRecord(r)}
+                                                    className="inline-flex items-center gap-1.5 bg-[#002060] hover:bg-blue-900 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold shadow-sm transition-colors"
+                                                    title="Visualizar, completar e imprimir licencia (5.5 × 9.0 cm)"
+                                                >
+                                                    <CreditCard className="w-3.5 h-3.5 text-amber-300" />
+                                                    Ver / Imprimir
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMissingModalRecord(r)}
+                                                    className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors"
+                                                    title={`Capacitaciones faltantes:\n• ${(r.missing_trainings || []).join("\n• ")}`}
+                                                >
+                                                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                                    Faltan {(r.missing_trainings || []).length} cap.
+                                                </button>
+                                            )}
+                                        </td>
                                         <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
                                             <div className="inline-flex gap-1">
                                                 <button
@@ -743,7 +842,7 @@ export default function LicenciaInternaManager() {
                             })}
                             {filtered.length === 0 && (
                                 <tr>
-                                    <td colSpan={20} className="p-8 text-center text-slate-500 text-xs">
+                                    <td colSpan={23} className="p-8 text-center text-slate-500 text-xs">
                                         No hay registros de licencia interna aún. Haz clic en <strong>Nuevo Registro</strong> para agregar el primero.
                                     </td>
                                 </tr>
@@ -804,6 +903,46 @@ export default function LicenciaInternaManager() {
                                         .join(", ") || "-"}
                                 </p>
                             </div>
+
+                            {/* Capacitaciones Obligatorias y Aprobadas */}
+                            <div className="text-left bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-2">
+                                <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                                    <GraduationCap className="w-4 h-4 text-indigo-600" />
+                                    Capacitaciones Obligatorias ({(qrModalRecord.training_requirements || []).filter((q) => q.completed).length}/4)
+                                </p>
+                                <div className="space-y-1">
+                                    {(qrModalRecord.training_requirements || []).map((req) => (
+                                        <div key={req.id} className="flex items-start gap-1.5 text-[11px]">
+                                            {req.completed ? (
+                                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                            ) : (
+                                                <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                                            )}
+                                            <span className={req.completed ? "text-slate-700 font-medium" : "text-rose-700 font-semibold"}>
+                                                {req.label}
+                                                {req.completed && req.score !== undefined ? ` (${req.score} pts${req.date ? ` · ${req.date}` : ""})` : " — Pendiente"}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                                {(qrModalRecord.approved_trainings || []).length > 0 && (
+                                    <div className="pt-1.5 border-t border-slate-200">
+                                        <p className="text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                            Todas las capacitaciones aprobadas ({qrModalRecord.approved_trainings?.length})
+                                        </p>
+                                        <div className="flex flex-wrap gap-1">
+                                            {qrModalRecord.approved_trainings?.map((t, idx) => (
+                                                <span
+                                                    key={idx}
+                                                    className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-semibold"
+                                                >
+                                                    {t.title} ({t.score} pts)
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                             {(qrModalRecord.licencia_img_url || qrModalRecord.licencia_img_url_2 || qrModalRecord.dni_img_url || qrModalRecord.dni_img_url_2) && (
                                 <div className="grid grid-cols-2 gap-2.5 text-left">
                                     {[
@@ -856,6 +995,114 @@ export default function LicenciaInternaManager() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Modal de Capacitaciones Faltantes para Generar Licencia */}
+            {missingModalRecord && (
+                <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
+                        <div className="p-4 bg-amber-600 text-white flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <AlertTriangle className="w-5 h-5" />
+                                <div>
+                                    <h3 className="font-bold text-sm leading-tight">
+                                        No se puede generar la licencia aún
+                                    </h3>
+                                    <p className="text-[11px] text-amber-100">
+                                        {missingModalRecord.apellidos_nombres} · DNI: {missingModalRecord.dni}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setMissingModalRecord(null)}
+                                className="p-1 hover:bg-white/20 rounded-lg"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-4">
+                            <p className="text-xs text-slate-600">
+                                Para habilitar la generación e impresión de la Licencia Interna, el trabajador debe tener aprobadas como mínimo las siguientes <strong>4 capacitaciones obligatorias</strong>:
+                            </p>
+
+                            <div className="space-y-2">
+                                {(missingModalRecord.training_requirements || []).map((req) => (
+                                    <div
+                                        key={req.id}
+                                        className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                                            req.completed
+                                                ? "bg-emerald-50 border-emerald-200"
+                                                : "bg-rose-50 border-rose-200"
+                                        }`}
+                                    >
+                                        {req.completed ? (
+                                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        ) : (
+                                            <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                        )}
+                                        <div className="text-xs">
+                                            <p className={`font-bold ${req.completed ? "text-emerald-900" : "text-rose-900"}`}>
+                                                {req.label}
+                                            </p>
+                                            {req.completed ? (
+                                                <p className="text-[11px] text-emerald-700 mt-0.5">
+                                                    Aprobado ({req.score} pts{req.date ? ` · ${req.date}` : ""})
+                                                </p>
+                                            ) : (
+                                                <p className="text-[11px] text-rose-700 font-semibold mt-0.5">
+                                                    Falta aprobar esta capacitación
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {(missingModalRecord.approved_trainings || []).length > 0 && (
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                                    <p className="text-[11px] font-bold text-slate-600 uppercase mb-1.5">
+                                        Capacitaciones aprobadas registradas ({missingModalRecord.approved_trainings?.length})
+                                    </p>
+                                    <ul className="space-y-1 text-xs text-slate-700">
+                                        {missingModalRecord.approved_trainings?.map((t, i) => (
+                                            <li key={i} className="flex items-center justify-between gap-2">
+                                                <span className="truncate">• {t.title}</span>
+                                                <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
+                                                    {t.score} pts {t.date ? `(${t.date})` : ""}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
+                            <div className="flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setMissingModalRecord(null)}
+                                    className="px-4 py-2 rounded-lg text-xs font-bold bg-slate-800 text-white hover:bg-slate-900"
+                                >
+                                    Entendido
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Generador de Licencia Interna Imprimible (5.5 x 9.0 cm) */}
+            {licenseCardRecord && (
+                <LicenciaCardGeneratorModal
+                    record={licenseCardRecord}
+                    globalConfig={globalConfig}
+                    onClose={() => setLicenseCardRecord(null)}
+                    onRecordUpdated={() => {
+                        fetchRecords();
+                    }}
+                    onConfigUpdated={(newCfg) => setGlobalConfig(newCfg)}
+                />
             )}
 
             {/* Lightbox de Zoom en Pantalla Completa al hacer clic en cualquier imagen */}

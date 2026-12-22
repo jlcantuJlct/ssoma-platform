@@ -176,7 +176,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const isPublicRoute = 
             pathname === '/login' || 
             pathname.startsWith('/public') || 
-            pathname.startsWith('/formacion-virtual');
+            pathname.startsWith('/formacion-virtual') ||
+            pathname.startsWith('/licencia');
 
         if (!loading) {
             if (!user && !isPublicRoute) {

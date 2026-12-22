@@ -6,6 +6,7 @@ import ExcelJS from 'exceljs';
 import db from '@/lib/db';
 import { getRequestWorkspace } from '@/lib/workspace';
 import { uploadToDrive } from '@/lib/googleDrive';
+import { evaluateWorkerLicenseTrainings } from '@/lib/licenseRequirements';
 
 function extractDriveFileId(url: string): string | null {
     const m1 = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
@@ -158,6 +159,8 @@ export async function ensureInternalLicensesTable() {
             licencia_img_url_2 TEXT,
             dni_img_url TEXT,
             dni_img_url_2 TEXT,
+            numero_licencia_mtc VARCHAR(50),
+            tipo_marca_vehiculo VARCHAR(255),
             workspace VARCHAR(100) DEFAULT 'Red Vial 6',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -168,6 +171,8 @@ export async function ensureInternalLicensesTable() {
     try { await db.execute('ALTER TABLE internal_licenses ADD COLUMN licencia_img_url_2 TEXT'); } catch (e) {}
     try { await db.execute('ALTER TABLE internal_licenses ADD COLUMN dni_img_url TEXT'); } catch (e) {}
     try { await db.execute('ALTER TABLE internal_licenses ADD COLUMN dni_img_url_2 TEXT'); } catch (e) {}
+    try { await db.execute('ALTER TABLE internal_licenses ADD COLUMN numero_licencia_mtc VARCHAR(50)'); } catch (e) {}
+    try { await db.execute('ALTER TABLE internal_licenses ADD COLUMN tipo_marca_vehiculo VARCHAR(255)'); } catch (e) {}
 }
 
 export async function GET(req: NextRequest) {
@@ -179,7 +184,31 @@ export async function GET(req: NextRequest) {
             `SELECT * FROM internal_licenses WHERE workspace = ? ORDER BY id ASC`,
             [workspace]
         );
-        return NextResponse.json({ success: true, records });
+
+        let allResults: any[] = [];
+        try {
+            allResults = await db.fetchAll(
+                `SELECT r.training_id, r.user_name, r.user_dni, r.score, r.passed, r.created_at, t.title as training_title
+                 FROM virtual_training_results r
+                 JOIN virtual_trainings t ON r.training_id = t.id
+                 ORDER BY r.id DESC`
+            );
+        } catch (trainErr) {
+            console.warn('No se pudieron cargar resultados de capacitaciones:', trainErr);
+        }
+
+        const enrichedRecords = records.map((rec: any) => {
+            const evalResult = evaluateWorkerLicenseTrainings(rec, allResults);
+            return {
+                ...rec,
+                approved_trainings: evalResult.approved_trainings,
+                training_requirements: evalResult.requirements,
+                missing_trainings: evalResult.missing_trainings,
+                can_generate_license: evalResult.can_generate_license,
+            };
+        });
+
+        return NextResponse.json({ success: true, records: enrichedRecords });
     } catch (e: any) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }
@@ -219,8 +248,9 @@ export async function POST(req: NextRequest) {
                 equipo_1, equipo_2, equipo_3,
                 record_conductor, clase_categoria_mtc, fecha_revalidacion_mtc,
                 restricciones, estatus, observaciones, foto_url, qr_data,
-                licencia_img_url, licencia_img_url_2, dni_img_url, dni_img_url_2, workspace
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                licencia_img_url, licencia_img_url_2, dni_img_url, dni_img_url_2,
+                numero_licencia_mtc, tipo_marca_vehiculo, workspace
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanName,
                 cleanDni,
@@ -246,6 +276,8 @@ export async function POST(req: NextRequest) {
                 lic2DriveUrl,
                 dni1DriveUrl,
                 dni2DriveUrl,
+                body.numero_licencia_mtc || '',
+                body.tipo_marca_vehiculo || '',
                 workspace,
             ]
         );
@@ -303,7 +335,9 @@ export async function PUT(req: NextRequest) {
                 licencia_img_url = ?,
                 licencia_img_url_2 = ?,
                 dni_img_url = ?,
-                dni_img_url_2 = ?
+                dni_img_url_2 = ?,
+                numero_licencia_mtc = ?,
+                tipo_marca_vehiculo = ?
              WHERE id = ?`,
             [
                 cleanName,
@@ -330,6 +364,8 @@ export async function PUT(req: NextRequest) {
                 lic2DriveUrl,
                 dni1DriveUrl,
                 dni2DriveUrl,
+                body.numero_licencia_mtc || '',
+                body.tipo_marca_vehiculo || '',
                 body.id,
             ]
         );

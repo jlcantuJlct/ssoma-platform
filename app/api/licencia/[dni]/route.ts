@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { ensureInternalLicensesTable } from '@/app/api/virtual-training/licencias-internas/route';
+import { evaluateWorkerLicenseTrainings } from '@/lib/licenseRequirements';
 
 export async function GET(
     _req: NextRequest,
@@ -25,7 +26,30 @@ export async function GET(
             return NextResponse.json({ success: false, error: 'Licencia interna no encontrada' }, { status: 404 });
         }
 
-        return NextResponse.json({ success: true, record });
+        let allResults: any[] = [];
+        try {
+            allResults = await db.fetchAll(
+                `SELECT r.training_id, r.user_name, r.user_dni, r.score, r.passed, r.created_at, t.title as training_title
+                 FROM virtual_training_results r
+                 JOIN virtual_trainings t ON r.training_id = t.id
+                 ORDER BY r.id DESC`
+            );
+        } catch (trainErr) {
+            console.warn('No se pudieron cargar resultados de capacitaciones para QR:', trainErr);
+        }
+
+        const trainingEvaluation = evaluateWorkerLicenseTrainings(record, allResults);
+
+        return NextResponse.json({
+            success: true,
+            record: {
+                ...record,
+                approved_trainings: trainingEvaluation.approved_trainings,
+                training_requirements: trainingEvaluation.requirements,
+                missing_trainings: trainingEvaluation.missing_trainings,
+                can_generate_license: trainingEvaluation.can_generate_license,
+            },
+        });
     } catch (e: any) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }

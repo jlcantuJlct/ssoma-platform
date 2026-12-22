@@ -26,6 +26,8 @@ export const OPERADOR_EQUIPOS = [
     "Recicladora",
 ];
 
+export const PUBLIC_LICENSE_BASE_URL = "https://ssoma-platform.vercel.app";
+
 export function buildLicenseQrText(info: {
     apellidos_nombres?: string;
     dni?: string;
@@ -41,8 +43,14 @@ export function buildLicenseQrText(info: {
     estatus?: string;
 }): string {
     const cleanDni = String(info.dni || "").replace(/[^0-9]/g, "").trim();
-    if (cleanDni && typeof window !== "undefined" && window.location?.origin) {
-        return `${window.location.origin}/licencia/${cleanDni}`;
+    if (cleanDni) {
+        if (typeof window !== "undefined" && window.location?.origin) {
+            const host = window.location.hostname || "";
+            const isLocal = host === "localhost" || host === "127.0.0.1" || host.startsWith("192.168.") || host.startsWith("10.");
+            const baseUrl = isLocal ? PUBLIC_LICENSE_BASE_URL : window.location.origin;
+            return `${baseUrl}/licencia/${cleanDni}`;
+        }
+        return `${PUBLIC_LICENSE_BASE_URL}/licencia/${cleanDni}`;
     }
 
     const equipos = [info.equipo_1, info.equipo_2, info.equipo_3]
@@ -159,6 +167,7 @@ export default function LicenciaInternaModal({
     const [equipo1, setEquipo1] = useState(CONDUCTOR_EQUIPOS[0]);
     const [equipo2, setEquipo2] = useState("x");
     const [equipo3, setEquipo3] = useState("x");
+    const [tipoMarcaVehiculo, setTipoMarcaVehiculo] = useState("Vehículo liviano");
     const [recordConductor, setRecordConductor] = useState("Limpio (Sin papeletas)");
     const [claseMtc, setClaseMtc] = useState("A-IIIc");
     const [fechaRevalidacionMtc, setFechaRevalidacionMtc] = useState("");
@@ -213,17 +222,18 @@ export default function LicenciaInternaModal({
                 setEquipo1(existingRecord.equipo_1 || list[0]);
                 setEquipo2(existingRecord.equipo_2 || "x");
                 setEquipo3(existingRecord.equipo_3 || "x");
+                setTipoMarcaVehiculo(existingRecord.tipo_marca_vehiculo || "");
                 setRecordConductor(existingRecord.record_conductor || "Limpio (Sin papeletas)");
                 const rawMtc = existingRecord.clase_categoria_mtc || "A-IIIc";
                 const licMatch = rawMtc.match(/^(.*?)\s*\(N°\s*(.+?)\)$/);
                 if (licMatch) {
                     setClaseMtc(licMatch[1].trim() || "A-IIIc");
-                    setNumeroLicencia(licMatch[2].trim());
+                    setNumeroLicencia(existingRecord.numero_licencia_mtc || licMatch[2].trim());
                 } else {
                     setClaseMtc(rawMtc);
-                    setNumeroLicencia("");
+                    setNumeroLicencia(existingRecord.numero_licencia_mtc || "");
                 }
-                setFechaRevalidacionMtc(formatPeToDateInput(existingRecord.fecha_revalidacion_mtc || ""));
+                setFechaRevalidacionMtc(existingRecord.fecha_revalidacion_mtc || "");
                 setRestricciones(existingRecord.restricciones || "S/R (No usa lentes)");
                 setEstatus((existingRecord.estatus || "VIGENTE").toUpperCase());
                 setObservaciones(existingRecord.observaciones || "");
@@ -428,8 +438,14 @@ export default function LicenciaInternaModal({
                     equipo_2: equipo2 || "x",
                     equipo_3: equipo3 || "x",
                     record_conductor: recordConductor,
-                    clase_categoria_mtc: currentMtcCombined,
-                    fecha_revalidacion_mtc: fechaRevalidacionMtc ? formatDateInputToPe(fechaRevalidacionMtc) : "",
+                    clase_categoria_mtc: claseMtc,
+                    numero_licencia_mtc: numeroLicencia.trim().toUpperCase(),
+                    tipo_marca_vehiculo: tipoMarcaVehiculo.trim(),
+                    fecha_revalidacion_mtc: fechaRevalidacionMtc
+                        ? (/^\d{4}-\d{2}-\d{2}$/.test(fechaRevalidacionMtc.trim())
+                            ? formatDateInputToPe(fechaRevalidacionMtc.trim())
+                            : fechaRevalidacionMtc.trim())
+                        : "",
                     restricciones,
                     estatus,
                     observaciones: observaciones.trim(),
@@ -711,7 +727,7 @@ export default function LicenciaInternaModal({
                             </div>
 
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">N° de Licencia</label>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">N° de Licencia MTC *</label>
                                 <input
                                     type="text"
                                     required
@@ -721,25 +737,10 @@ export default function LicenciaInternaModal({
                                     className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 uppercase"
                                 />
                             </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Fecha de Emisión</label>
-                                <input
-                                    type="date"
-                                    required
-                                    value={fechaEmision}
-                                    onChange={(e) => setFechaEmision(e.target.value)}
-                                    className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Fecha de Revalidación</label>
-                                <input
-                                    type="date"
-                                    required
-                                    value={fechaRevalidacion}
-                                    onChange={(e) => setFechaRevalidacion(e.target.value)}
-                                    className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
+                            <div className="sm:col-span-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex items-center text-xs text-blue-900">
+                                <span>
+                                    <strong>Fechas de Emisión y Revalidación (CASA):</strong> Se generarán automáticamente con la fecha del día en que se emita la licencia interna (+1 año de vigencia).
+                                </span>
                             </div>
 
                             <div>
@@ -830,6 +831,18 @@ export default function LicenciaInternaModal({
                                     </select>
                                 </div>
                             </div>
+                            <div className="mt-3">
+                                <label className="block text-xs font-bold text-slate-700 mb-1">Tipo o Marca del Vehículo *</label>
+                                <select
+                                    required
+                                    value={tipoMarcaVehiculo}
+                                    onChange={(e) => setTipoMarcaVehiculo(e.target.value)}
+                                    className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                >
+                                    <option value="Vehículo liviano">Vehículo liviano</option>
+                                    <option value="Vehículos / Equipo pesado">Vehículos / Equipo pesado</option>
+                                </select>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -845,13 +858,14 @@ export default function LicenciaInternaModal({
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Fecha Revalidación MTC</label>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">Fecha Revalidación MTC *</label>
                                 <input
-                                    type="date"
+                                    type="text"
                                     required
                                     value={fechaRevalidacionMtc}
                                     onChange={(e) => setFechaRevalidacionMtc(e.target.value)}
-                                    className="w-full border border-slate-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                                    placeholder="dd/mm/aaaa (Ej: 16/05/2030)"
+                                    className="w-full border border-slate-300 rounded-lg p-2 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
                             </div>
                             <div>
