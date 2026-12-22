@@ -32,7 +32,14 @@ import { usePathname } from 'next/navigation';
 
 export default function SSOMAAssistant() {
     const pathname = usePathname();
-    if (pathname && (pathname.startsWith('/public') || pathname.startsWith('/levantamiento'))) return null;
+    if (
+        pathname &&
+        (pathname.startsWith('/public') ||
+            pathname.startsWith('/levantamiento') ||
+            pathname.startsWith('/formacion-virtual') ||
+            pathname.startsWith('/licencia') ||
+            pathname === '/login')
+    ) return null;
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<Message[]>([
         {

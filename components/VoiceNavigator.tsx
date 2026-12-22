@@ -16,7 +16,14 @@ import { usePathname } from 'next/navigation';
 
 export default function VoiceNavigator() {
     const pathname = usePathname();
-    if (pathname?.startsWith('/levantamiento')) return null;
+    if (
+        pathname &&
+        (pathname.startsWith('/levantamiento') ||
+            pathname.startsWith('/public') ||
+            pathname.startsWith('/formacion-virtual') ||
+            pathname.startsWith('/licencia') ||
+            pathname === '/login')
+    ) return null;
   const [isListening, setIsListening] = useState(false);
   const [supportSpeech, setSupportSpeech] = useState(true);
   const [feedback, setFeedback] = useState("");

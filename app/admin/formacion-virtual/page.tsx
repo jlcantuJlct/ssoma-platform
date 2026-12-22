@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download, FileText, Eye, CheckCircle, XCircle, Printer, ShieldCheck, Search, ExternalLink, CloudUpload, ClipboardCheck } from "lucide-react";
+import { Plus, Trash, Check, Video, List, X, Loader2, Edit, Download, FileText, Eye, CheckCircle, XCircle, Printer, ShieldCheck, Search, ExternalLink, CloudUpload, ClipboardCheck, Copy } from "lucide-react";
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -878,11 +878,26 @@ export default function AdminFormacionVirtual() {
     };
 
     const [originUrl, setOriginUrl] = useState("");
+    const [copiedPortalLink, setCopiedPortalLink] = useState(false);
     useEffect(() => {
         if (typeof window !== 'undefined') {
-            setOriginUrl(window.location.origin + '/formacion-virtual');
+            const host = window.location.hostname || '';
+            const isLocal = host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.');
+            const base = isLocal ? 'https://ssoma-platform.vercel.app' : window.location.origin;
+            setOriginUrl(`${base}/formacion-virtual?public=1`);
         }
     }, []);
+
+    const handleCopyPortalLink = async () => {
+        if (!originUrl) return;
+        try {
+            await navigator.clipboard.writeText(originUrl);
+            setCopiedPortalLink(true);
+            setTimeout(() => setCopiedPortalLink(false), 2500);
+        } catch {
+            window.prompt("Copia este enlace del Portal de Formación:", originUrl);
+        }
+    };
 
     const exportToExcel = () => {
         if (filteredResults.length === 0) {
@@ -958,17 +973,33 @@ export default function AdminFormacionVirtual() {
                                 alt="QR Portal" 
                                 className="w-16 h-16 mr-3 border border-slate-100 rounded"
                             />
-                            <div className="text-sm">
+                            <div className="text-sm flex flex-col">
                                 <p className="font-bold text-slate-800">QR de Acceso</p>
-                                <p className="text-slate-500 text-xs mb-2">Para el personal</p>
-                                <a 
-                                    href={`https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(originUrl)}`}
-                                    target="_blank"
-                                    download="QR_Formacion.png"
-                                    className="text-indigo-600 font-bold hover:underline text-xs"
-                                >
-                                    Ampliar / Guardar
-                                </a>
+                                <p className="text-slate-500 text-xs mb-2">Solo Portal de Formación</p>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <a 
+                                        href={`https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(originUrl)}`}
+                                        target="_blank"
+                                        download="QR_Formacion.png"
+                                        className="text-indigo-600 font-bold hover:underline text-xs"
+                                    >
+                                        Ampliar / Guardar
+                                    </a>
+                                    <span className="text-slate-300">|</span>
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyPortalLink}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                                            copiedPortalLink
+                                                ? "bg-emerald-100 text-emerald-700 border border-emerald-300"
+                                                : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                                        }`}
+                                        title={`Copiar enlace directo: ${originUrl}`}
+                                    >
+                                        {copiedPortalLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                        {copiedPortalLink ? "¡Enlace copiado!" : "Copiar Enlace"}
+                                    </button>
+                                </div>
                             </div>
                         </>
                     ) : (

@@ -90,8 +90,13 @@ export default function Sidebar() {
         }
     }, [pathname, searchParams]);
 
-    // Ocultar Sidebar en login y rutas públicas
-    if (pathname === '/login' || pathname.startsWith('/public') || pathname.startsWith('/licencia')) return null;
+    // Ocultar Sidebar en login, rutas públicas, carné QR y portal de formación (modo enlace público o sin sesión)
+    if (
+        pathname === '/login' ||
+        pathname.startsWith('/public') ||
+        pathname.startsWith('/licencia') ||
+        (pathname.startsWith('/formacion-virtual') && (!user || searchParams.get('public') === '1'))
+    ) return null;
 
     const activeSection = searchParams.get('section');
     const activeView = searchParams.get('view');
