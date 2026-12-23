@@ -56,6 +56,7 @@ export default function AdminFormacionVirtual() {
     // Form State
     const [title, setTitle] = useState("");
     const [videoUrl, setVideoUrl] = useState("");
+    const [videoUrlBackup, setVideoUrlBackup] = useState("");
     const [category, setCategory] = useState<string[]>(["Todos"]);
     
     // Questions State (20 by default)
@@ -568,6 +569,10 @@ export default function AdminFormacionVirtual() {
 
     const handleCreateTraining = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!videoUrl.trim() && !videoUrlBackup.trim()) {
+            alert("Debes ingresar al menos un enlace de video (YouTube/Drive o SharePoint/OneDrive).");
+            return;
+        }
         try {
             const url = selectedTrainingId && activeTab === 'create' ? `/api/virtual-training/${selectedTrainingId}` : "/api/virtual-training";
             const method = selectedTrainingId && activeTab === 'create' ? "PUT" : "POST";
@@ -575,13 +580,19 @@ export default function AdminFormacionVirtual() {
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title, video_url: videoUrl, category: category.join(', ') }),
+                body: JSON.stringify({
+                    title,
+                    video_url: videoUrl.trim(),
+                    video_url_backup: videoUrlBackup.trim(),
+                    category: category.join(', ')
+                }),
             });
             const data = await res.json();
             if (data.success) {
                 alert(selectedTrainingId && activeTab === 'create' ? "Capacitación actualizada" : "Capacitación creada");
                 setTitle("");
                 setVideoUrl("");
+                setVideoUrlBackup("");
                 setCategory(["Todos"]);
                 setSelectedTrainingId(null);
                 setActiveTab('list');
@@ -1019,6 +1030,7 @@ export default function AdminFormacionVirtual() {
                     onClick={() => {
                         setTitle("");
                         setVideoUrl("");
+                        setVideoUrlBackup("");
                         setCategory(["Todos"]);
                         setSelectedTrainingId(null);
                         setActiveTab('create');
@@ -1143,9 +1155,18 @@ export default function AdminFormacionVirtual() {
                                                 <p className="text-xs font-medium text-slate-500 mb-3">
                                                     {t.is_active ? "Activa" : "Inactiva"}
                                                 </p>
-                                                <a href={t.video_url} target="_blank" className="text-sm text-indigo-600 hover:underline flex items-center mb-4">
-                                                    <Video className="w-4 h-4 mr-1 shrink-0" /> Ver Video Original
-                                                </a>
+                                                <div className="flex flex-col gap-1.5 mb-4">
+                                                    {t.video_url && (
+                                                        <a href={t.video_url} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline flex items-center">
+                                                            <Video className="w-4 h-4 mr-1.5 shrink-0" /> Ver Video Principal
+                                                        </a>
+                                                    )}
+                                                    {t.video_url_backup && (
+                                                        <a href={t.video_url_backup} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 hover:underline flex items-center">
+                                                            <ExternalLink className="w-4 h-4 mr-1.5 shrink-0" /> Ver Respaldo (SharePoint / OneDrive)
+                                                        </a>
+                                                    )}
+                                                </div>
                                                 <div className="flex gap-2 mt-auto">
                                                     <button
                                                         onClick={() => {
@@ -1161,7 +1182,8 @@ export default function AdminFormacionVirtual() {
                                                         onClick={() => {
                                                             setSelectedTrainingId(t.id);
                                                             setTitle(t.title);
-                                                            setVideoUrl(t.video_url);
+                                                            setVideoUrl(t.video_url || "");
+                                                            setVideoUrlBackup(t.video_url_backup || "");
                                                             const cleanCategories = t.category
                                                                 ? t.category.split(", ").filter((c: string) => validCategories.includes(c))
                                                                 : ["Todos"];
@@ -1209,15 +1231,35 @@ export default function AdminFormacionVirtual() {
                             />
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Enlace del Video (YouTube o Drive)</label>
+                            <label className="block text-sm font-medium text-slate-700 mb-1">
+                                Enlace del Video Principal (YouTube o Drive)
+                            </label>
                             <input name="videoUrl" 
                                 type="url" 
-                                required
+                                required={!videoUrlBackup.trim()}
                                 value={videoUrl}
                                 onChange={e => setVideoUrl(e.target.value)}
                                 className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 outline-none"
                                 placeholder="Ej: https://www.youtube.com/watch?v=..."
                             />
+                            <p className="text-xs text-slate-500 mt-1">
+                                Se reproduce integrado dentro de la plataforma (ideal para celulares y redes sin bloqueo).
+                            </p>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-1">
+                                Enlace Alternativo / Respaldo (SharePoint o OneDrive) <span className="text-slate-400 font-normal">(Opcional)</span>
+                            </label>
+                            <input name="videoUrlBackup" 
+                                type="url" 
+                                value={videoUrlBackup}
+                                onChange={e => setVideoUrlBackup(e.target.value)}
+                                className="w-full px-4 py-2 border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 outline-none"
+                                placeholder="Ej: https://empresa-my.sharepoint.com/:v:/..."
+                            />
+                            <p className="text-xs text-slate-500 mt-1">
+                                Si el trabajador está en la red de la empresa y YouTube está bloqueado, verá un botón destacado para abrir este enlace.
+                            </p>
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-slate-700 mb-2">Puesto Dirigido (Puedes seleccionar varios)</label>

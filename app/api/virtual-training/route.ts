@@ -9,6 +9,7 @@ async function ensureTables() {
             id SERIAL PRIMARY KEY,
             title VARCHAR(255) NOT NULL,
             video_url TEXT NOT NULL,
+            video_url_backup TEXT,
             category TEXT DEFAULT 'Todos',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             is_active BOOLEAN DEFAULT true,
@@ -50,6 +51,7 @@ async function ensureTables() {
 
     // Add columns if they don't exist (for existing tables)
     try { await db.execute("ALTER TABLE virtual_trainings ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch(e) {}
+    try { await db.execute("ALTER TABLE virtual_trainings ADD COLUMN video_url_backup TEXT"); } catch(e) {}
     try { await db.execute("ALTER TABLE virtual_training_results ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch(e) {}
     try { await db.execute("ALTER TABLE virtual_training_results ADD COLUMN user_dni VARCHAR(20)"); } catch (e) {}
     try { await db.execute("ALTER TABLE virtual_training_results ADD COLUMN user_position VARCHAR(255)"); } catch (e) {}
@@ -70,17 +72,19 @@ export async function POST(req: NextRequest) {
     try {
         await ensureTables();
         const workspace = getRequestWorkspace(req);
-        const { title, video_url, category } = await req.json();
+        const { title, video_url, video_url_backup, category } = await req.json();
+        const cleanVideoUrl = String(video_url || '').trim();
+        const cleanBackupUrl = String(video_url_backup || '').trim();
         
-        if (!title || !video_url) {
-            return NextResponse.json({ success: false, error: 'Faltan datos' }, { status: 400 });
+        if (!title || (!cleanVideoUrl && !cleanBackupUrl)) {
+            return NextResponse.json({ success: false, error: 'Faltan datos (título o enlace de video)' }, { status: 400 });
         }
 
         const finalCategory = category || 'Todos';
 
         const result = await db.execute(
-            'INSERT INTO virtual_trainings (title, video_url, category, workspace) VALUES (?, ?, ?, ?)',
-            [title, video_url, finalCategory, workspace]
+            'INSERT INTO virtual_trainings (title, video_url, video_url_backup, category, workspace) VALUES (?, ?, ?, ?, ?)',
+            [title, cleanVideoUrl, cleanBackupUrl || null, finalCategory, workspace]
         );
 
         return NextResponse.json({ success: true, id: result.rows?.[0]?.id });

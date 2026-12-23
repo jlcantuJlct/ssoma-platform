@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, FileText, PlayCircle, Loader2 } from "lucide-react";
+import { ChevronLeft, FileText, PlayCircle, Loader2, ExternalLink } from "lucide-react";
 
 export default function WatchTrainingPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -95,10 +95,13 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
     if (!training) return <div className="min-h-screen bg-slate-50 p-8 flex justify-center items-center"><Loader2 className="animate-spin text-indigo-600 w-8 h-8" /></div>;
 
     const cleanVideoUrl = normalizeRawVideoUrl(training.video_url || "");
+    const cleanBackupUrl = normalizeRawVideoUrl(training.video_url_backup || "");
     const ytId = getYouTubeId(cleanVideoUrl);
     const driveId = getDriveId(cleanVideoUrl);
     const sharePointEmbedUrl = getSharePointEmbedUrl(cleanVideoUrl);
     const directVideo = !ytId && !driveId && !sharePointEmbedUrl && isDirectVideoUrl(cleanVideoUrl);
+    const hasEmbeddedPlayer = Boolean(ytId || sharePointEmbedUrl || directVideo || driveId);
+    const fallbackSharePointUrl = cleanBackupUrl || (sharePointEmbedUrl ? cleanVideoUrl : "");
 
     return (
         <div className="min-h-screen bg-slate-900 flex flex-col">
@@ -143,17 +146,6 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
                                     allowFullScreen
                                 ></iframe>
                             </div>
-                            <p className="text-slate-400 text-xs text-center">
-                                ¿No carga el reproductor?{" "}
-                                <a
-                                    href={cleanVideoUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-indigo-400 font-bold hover:underline"
-                                >
-                                    Abrir video en SharePoint / OneDrive
-                                </a>
-                            </p>
                         </div>
                     ) : directVideo ? (
                         <div className="w-full max-w-5xl flex flex-col items-center">
@@ -183,16 +175,55 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
                             </div>
                             <p className="text-slate-400 text-sm text-center">
                                 ¿Tienes problemas para ver el video? <br className="md:hidden" />
-                                <a href={training.video_url} target="_blank" className="text-indigo-400 font-bold ml-2 hover:underline">
+                                <a href={training.video_url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 font-bold ml-2 hover:underline">
                                     Haz clic aquí para abrirlo en Google Drive
                                 </a>
                             </p>
+                        </div>
+                    ) : cleanBackupUrl ? (
+                        <div className="w-full max-w-2xl bg-slate-900 border border-emerald-500/40 p-8 rounded-2xl text-center shadow-2xl">
+                            <PlayCircle className="w-16 h-16 mx-auto mb-4 text-emerald-400" />
+                            <h3 className="text-white text-xl font-bold mb-2">Video disponible en SharePoint / OneDrive</h3>
+                            <p className="text-slate-300 text-sm mb-6">
+                                Haz clic en el botón para ver la capacitación en una nueva pestaña. Al terminar, regresa aquí para iniciar tu evaluación.
+                            </p>
+                            <a
+                                href={cleanBackupUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3.5 rounded-xl shadow-lg shadow-emerald-900/40 transition-colors text-base"
+                            >
+                                <ExternalLink className="w-5 h-5" />
+                                Abrir video en SharePoint / OneDrive
+                            </a>
                         </div>
                     ) : (
                         <div className="text-white bg-slate-800 p-8 rounded-xl text-center">
                             <PlayCircle className="w-16 h-16 mx-auto mb-4 text-slate-500" />
                             <p>Video no compatible o enlace inválido.</p>
-                            <a href={training.video_url} target="_blank" className="text-indigo-400 hover:underline mt-2 inline-block">Abrir en nueva pestaña</a>
+                            <a href={training.video_url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline mt-2 inline-block">Abrir en nueva pestaña</a>
+                        </div>
+                    )}
+
+                    {hasEmbeddedPlayer && fallbackSharePointUrl && (
+                        <div className="w-full max-w-5xl mt-3 bg-emerald-950/80 border border-emerald-500/50 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
+                            <div className="text-center sm:text-left">
+                                <p className="text-emerald-200 font-bold text-sm md:text-base">
+                                    ¿No carga el video? Ábrelo en SharePoint / OneDrive
+                                </p>
+                                <p className="text-emerald-300/80 text-xs md:text-sm">
+                                    Si estás en la red de la empresa o el reproductor no responde, usa este acceso directo.
+                                </p>
+                            </div>
+                            <a
+                                href={fallbackSharePointUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-3 rounded-xl shadow-md flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 text-sm md:text-base"
+                            >
+                                <ExternalLink className="w-5 h-5" />
+                                Abrir en SharePoint / OneDrive
+                            </a>
                         </div>
                     )}
 
