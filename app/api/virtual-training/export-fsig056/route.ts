@@ -124,8 +124,7 @@ export async function GET(req: NextRequest) {
         }
 
         // Build final participant list:
-        // Priority: workers who passed the exam, ordered by who finished & passed FIRST.
-        // Fallback: if nobody has passed yet for this filter, use portal registrations in arrival order.
+        // Strictly workers who finished and PASSED the evaluation, ordered chronologically.
         const participants: Array<{
             user_name: string;
             user_dni: string;
@@ -138,47 +137,28 @@ export async function GET(req: NextRequest) {
 
         const seenKeys = new Set<string>();
 
-        if (passedResults.length > 0) {
-            for (const r of passedResults) {
-                const cleanName = cleanWorkerName(r.user_name || '');
-                const dni = String(r.user_dni || '').trim();
-                const dedupKey = dni || cleanName;
-                if (dedupKey && seenKeys.has(dedupKey)) continue;
-                if (dedupKey) seenKeys.add(dedupKey);
+        for (const r of passedResults) {
+            const cleanName = cleanWorkerName(r.user_name || '');
+            const dni = String(r.user_dni || '').trim();
+            const dedupKey = dni || cleanName;
+            if (dedupKey && seenKeys.has(dedupKey)) continue;
+            if (dedupKey) seenKeys.add(dedupKey);
 
-                const sig =
-                    r.user_signature ||
-                    (dni ? signatureByDni.get(dni) : '') ||
-                    (cleanName ? signatureByName.get(cleanName) : '') ||
-                    '';
+            const sig =
+                r.user_signature ||
+                (dni ? signatureByDni.get(dni) : '') ||
+                (cleanName ? signatureByName.get(cleanName) : '') ||
+                '';
 
-                participants.push({
-                    user_name: cleanName,
-                    user_dni: dni,
-                    user_position: r.user_position || '',
-                    user_signature: sig,
-                    training_title: r.training_title || '',
-                    created_at: r.created_at,
-                    score: r.score,
-                });
-            }
-        } else {
-            for (const reg of allRegistrations) {
-                const cleanName = cleanWorkerName(reg.user_name || '');
-                const dni = String(reg.user_dni || '').trim();
-                const dedupKey = dni || cleanName;
-                if (dedupKey && seenKeys.has(dedupKey)) continue;
-                if (dedupKey) seenKeys.add(dedupKey);
-
-                participants.push({
-                    user_name: cleanName,
-                    user_dni: dni,
-                    user_position: reg.user_position || '',
-                    user_signature: reg.user_signature || '',
-                    training_title: reg.training_title || '',
-                    created_at: reg.created_at,
-                });
-            }
+            participants.push({
+                user_name: cleanName,
+                user_dni: dni,
+                user_position: r.user_position || '',
+                user_signature: sig,
+                training_title: r.training_title || '',
+                created_at: r.created_at,
+                score: r.score,
+            });
         }
 
         // Resolve Tema (training title selected)

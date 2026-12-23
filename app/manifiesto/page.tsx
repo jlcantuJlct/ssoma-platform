@@ -270,36 +270,55 @@ export default function ManifestPage() {
         return matchesLoc && matchesDate && matchesType;
     });
 
-    // Calcular totales mes a mes
-    const quantitiesPerMonth = new Array(12).fill(0);
-    let totalKg = 0;
+    // Helper para calcular cantidad en kg de un registro
+    const getRecordKg = (r: ManifestRecord): number => {
+        let recTotal = 0;
+        const validItems = Array.isArray(r.items)
+            ? r.items.filter(i => i && typeof i.wasteType === 'string' && i.wasteType.trim() !== '')
+            : [];
+        if (validItems.length > 0) {
+            validItems.forEach(i => {
+                let q = parseFloat(String(i.quantity).replace(/,/g, '')) || 0;
+                const u = String(i.unit || 'kg').trim().toLowerCase();
+                if (u === 'ton' || u === 't' || u === 'tm') q *= 1000;
+                else if (u === 'gl' || u === 'gal') q *= 3.785;
+                recTotal += q;
+            });
+        } else {
+            let q = parseFloat(String(r.quantity || '0').replace(/,/g, '')) || 0;
+            const u = String(r.unit || 'kg').trim().toLowerCase();
+            if (u === 'ton' || u === 't' || u === 'tm') q *= 1000;
+            else if (u === 'gl' || u === 'gal') q *= 3.785;
+            recTotal += q;
+        }
+        return recTotal;
+    };
+
+    // Calcular totales mes a mes:
+    // Si un mes tiene "Certificado de Disposición Final", prioriza esos para evitar duplicar con Manifiestos;
+    // si un mes aún no tiene Certificado (solo Manifiestos u otros), suma los registros cargados en ese mes.
+    const certPerMonth = new Array(12).fill(0);
+    const hasCertInMonth = new Array(12).fill(false);
+    const otherPerMonth = new Array(12).fill(0);
 
     filteredRecords.forEach(r => {
         if (!r.date) return;
-        // Solo sumar si es Certificado de Disposición Final para evitar duplicar con Manifiestos/Transportista
-        if (r.documentType !== 'Certificado de Disposición Final') return;
-        
-        const monthIndex = parseInt(r.date.split('-')[1]) - 1;
+        const monthIndex = parseInt(r.date.split('-')[1], 10) - 1;
         if (monthIndex >= 0 && monthIndex < 12) {
-            let recTotal = 0;
-            const validItems = Array.isArray(r.items) ? r.items.filter(i => i && typeof i.wasteType === 'string' && i.wasteType.trim() !== '') : [];
-            if (validItems.length > 0) {
-                validItems.forEach(i => {
-                    let q = parseFloat(String(i.quantity).replace(/,/g, '')) || 0;
-                    if (i.unit === 'ton') q *= 1000;
-                    if (i.unit === 'gl') q *= 3.785;
-                    recTotal += q;
-                });
+            const recTotal = getRecordKg(r);
+            if (r.documentType === 'Certificado de Disposición Final') {
+                hasCertInMonth[monthIndex] = true;
+                certPerMonth[monthIndex] += recTotal;
             } else {
-                let q = parseFloat(String(r.quantity || '0').replace(/,/g, '')) || 0;
-                if (r.unit === 'ton') q *= 1000;
-                if (r.unit === 'gl') q *= 3.785;
-                recTotal += q;
+                otherPerMonth[monthIndex] += recTotal;
             }
-            quantitiesPerMonth[monthIndex] += recTotal;
-            totalKg += recTotal;
         }
     });
+
+    const quantitiesPerMonth = certPerMonth.map((certVal, i) =>
+        hasCertInMonth[i] ? certVal : otherPerMonth[i]
+    );
+    const totalKg = quantitiesPerMonth.reduce((acc, v) => acc + v, 0);
 
     const MONTH_LABELS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC'];
 
@@ -804,7 +823,10 @@ export default function ManifestPage() {
                         if (validItems.length > 0) {
                             validItems.forEach(i => {
                                 const wt = i.wasteType.toUpperCase();
-                                const qty = parseFloat(i.quantity) || 0;
+                                let qty = parseFloat(String(i.quantity).replace(/,/g, '')) || 0;
+                                const u = String(i.unit || 'kg').trim().toLowerCase();
+                                if (u === 'ton' || u === 't' || u === 'tm') qty *= 1000;
+                                else if (u === 'gl' || u === 'gal') qty *= 3.785;
                                 if (!tableData[wt]) tableData[wt] = new Array(12).fill(0);
                                 tableData[wt][monthIndex] += qty;
                                 data[monthIndex][wt] = (data[monthIndex][wt] || 0) + qty;
@@ -812,7 +834,10 @@ export default function ManifestPage() {
                             });
                         } else if (r.wasteType) {
                             const wt = r.wasteType.toUpperCase();
-                            const qty = parseFloat(r.quantity || "0") || 0;
+                            let qty = parseFloat(String(r.quantity || "0").replace(/,/g, '')) || 0;
+                            const u = String(r.unit || 'kg').trim().toLowerCase();
+                            if (u === 'ton' || u === 't' || u === 'tm') qty *= 1000;
+                            else if (u === 'gl' || u === 'gal') qty *= 3.785;
                             if (!tableData[wt]) tableData[wt] = new Array(12).fill(0);
                             tableData[wt][monthIndex] += qty;
                             data[monthIndex][wt] = (data[monthIndex][wt] || 0) + qty;

@@ -37,6 +37,7 @@ export default function AdminFormacionVirtual() {
     const [consentDateFilter, setConsentDateFilter] = useState<string>('');
     const [viewingConsent, setViewingConsent] = useState<any>(null);
     const [uploadingConsentId, setUploadingConsentId] = useState<number | null>(null);
+    const [deletingConsentKey, setDeletingConsentKey] = useState<string | null>(null);
 
     // F-SIG-056 Filter State
     const [regFilterTraining, setRegFilterTraining] = useState<string>('all');
@@ -48,6 +49,7 @@ export default function AdminFormacionVirtual() {
 
     // Individual Evaluation Evidence / Viewer State
     const [exportingResultId, setExportingResultId] = useState<number | null>(null);
+    const [deletingResultId, setDeletingResultId] = useState<number | null>(null);
     const [viewingEvalDetail, setViewingEvalDetail] = useState<any>(null);
     const [viewingLogoUrl, setViewingLogoUrl] = useState<string | null>(null);
     const [viewingSsomaSigUrl, setViewingSsomaSigUrl] = useState<string | null>(null);
@@ -77,12 +79,36 @@ export default function AdminFormacionVirtual() {
             fetchTrainings();
         } else if (activeTab === 'results') {
             fetchResults();
-        } else if (activeTab === 'registrations' || activeTab === 'consents') {
+        } else if (activeTab === 'registrations') {
+            fetchAttendanceData();
+        } else if (activeTab === 'consents') {
             fetchRegistrations();
         } else if (activeTab === 'control') {
             fetchControlData();
         }
     }, [activeTab]);
+
+    const fetchAttendanceData = async () => {
+        setLoading(true);
+        try {
+            const [resR, resReg, resT] = await Promise.all([
+                fetch("/api/virtual-training/results"),
+                fetch("/api/virtual-training/registrations"),
+                trainings.length === 0 ? fetch("/api/virtual-training") : Promise.resolve(null),
+            ]);
+            const [dataR, dataReg, dataT] = await Promise.all([
+                resR.json(),
+                resReg.json(),
+                resT ? resT.json() : Promise.resolve(null),
+            ]);
+            if (dataR.success) setResults(dataR.results || []);
+            if (dataReg.success) setRegistrations(dataReg.registrations || []);
+            if (dataT?.success) setTrainings(dataT.trainings || []);
+        } catch (error) {
+            console.error(error);
+        }
+        setLoading(false);
+    };
 
     const fetchControlData = async () => {
         setLoading(true);
@@ -142,20 +168,126 @@ export default function AdminFormacionVirtual() {
         setLoading(false);
     };
 
-    const filteredRegistrations = registrations.filter((r) => {
-        if (regFilterTraining !== 'all' && String(r.training_id || '') !== regFilterTraining) {
-            return false;
-        }
-        if (regFilterDate && r.created_at) {
-            const d = new Date(r.created_at);
-            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            if (iso !== regFilterDate) return false;
-        }
-        return true;
+    // Mapa de firmas por DNI / Nombre (respaldo para evaluaciones antiguas sin user_signature)
+    const signatureByDniMap = new Map<string, string>();
+    const signatureByNameMap = new Map<string, string>();
+    registrations.forEach((reg) => {
+        if (!reg?.user_signature) return;
+        const dniKey = String(reg.user_dni || '').trim();
+        const nameKey = String(reg.user_name || '').replace(/^\d+\s*-\s*/, '').trim().toUpperCase();
+        if (dniKey && !signatureByDniMap.has(dniKey)) signatureByDniMap.set(dniKey, reg.user_signature);
+        if (nameKey && !signatureByNameMap.has(nameKey)) signatureByNameMap.set(nameKey, reg.user_signature);
     });
+
+    // Asistencia F-SIG-056: solo trabajadores que culminaron y APROBARON su evaluación (1 fila por DNI + capacitación)
+    const approvedAttendanceList = (() => {
+        const seen = new Set<string>();
+        const list: any[] = [];
+        for (const r of results) {
+            const isPassed = r.passed === true || r.passed === 1 || String(r.passed) === '1' || String(r.passed) === 'true';
+            if (!isPassed) continue;
+            if (regFilterTraining !== 'all' && String(r.training_id || '') !== regFilterTraining) {
+                continue;
+            }
+            if (regFilterDate && r.created_at) {
+                const d = new Date(r.created_at);
+                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                if (iso !== regFilterDate) continue;
+            }
+            const cleanName = String(r.user_name || '').replace(/^\d+\s*-\s*/, '').trim().toUpperCase();
+            const dniKey = String(r.user_dni || '').trim();
+            const dedupKey = `${dniKey || cleanName}::${r.training_id || ''}`;
+            if (seen.has(dedupKey)) continue;
+            seen.add(dedupKey);
+
+            const resolvedSignature =
+                r.user_signature ||
+                (dniKey ? signatureByDniMap.get(dniKey) : '') ||
+                (cleanName ? signatureByNameMap.get(cleanName) : '') ||
+                '';
+
+            list.push({
+                ...r,
+                clean_user_name: cleanName || r.user_name,
+                resolved_signature: resolvedSignature,
+            });
+        }
+        return list;
+    })();
 
     const isConsentAcceptedRecord = (r: any) =>
         r?.consent_accepted === true || r?.consent_accepted === 1 || String(r?.consent_accepted) === '1';
+
+    const handleDeleteConsent = async (record: any) => {
+        if (!record) return;
+        const dni = String(record.user_dni || '').trim();
+        const name = String(record.user_name || 'este trabajador').trim();
+        if (!window.confirm(`¿Estás seguro de eliminar la Declaración Jurada de ${name} (DNI: ${dni || '-'})?\n\nEsto quitará su constancia de aceptación sin borrar sus asistencias ni evaluaciones.`)) {
+            return;
+        }
+        const key = dni || String(record.id || '');
+        setDeletingConsentKey(key);
+        try {
+            const qs = dni
+                ? `dni=${encodeURIComponent(dni)}`
+                : `id=${encodeURIComponent(String(record.id || ''))}`;
+            const res = await fetch(`/api/virtual-training/registrations?${qs}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                setRegistrations((prev) =>
+                    prev.map((reg) => {
+                        const match = dni
+                            ? String(reg.user_dni || '').trim() === dni
+                            : reg.id === record.id;
+                        if (!match) return reg;
+                        return {
+                            ...reg,
+                            consent_accepted: 0,
+                            consent_accepted_at: null,
+                            consent_version: null,
+                            consent_text: null,
+                            consent_drive_url: null,
+                        };
+                    })
+                );
+            } else {
+                alert('Error al eliminar la Declaración Jurada: ' + (data.error || 'Error desconocido'));
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error de conexión al eliminar la Declaración Jurada.');
+        } finally {
+            setDeletingConsentKey(null);
+        }
+    };
+
+    const handleDeleteResult = async (resultRow: any) => {
+        if (!resultRow?.id) return;
+        const name = String(resultRow.user_name || 'este colaborador').trim();
+        const title = String(resultRow.training_title || 'esta capacitación').trim();
+        if (!window.confirm(`¿Estás seguro de eliminar esta evaluación?\n\nColaborador: ${name}\nCapacitación: ${title}\nNota: ${resultRow.score} / 20`)) {
+            return;
+        }
+        setDeletingResultId(resultRow.id);
+        try {
+            const res = await fetch(`/api/virtual-training/results?id=${encodeURIComponent(String(resultRow.id))}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                setResults((prev) => prev.filter((item) => item.id !== resultRow.id));
+            } else {
+                alert('Error al eliminar la evaluación: ' + (data.error || 'Error desconocido'));
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error de conexión al eliminar la evaluación.');
+        } finally {
+            setDeletingResultId(null);
+        }
+    };
 
     const handleOpenConsentDrivePdf = async (record: any) => {
         if (!record) return;
@@ -1433,6 +1565,7 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Estado</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Evidencia</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Aceptación Uso de Datos (SSOMA)</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200 text-center">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1528,12 +1661,27 @@ export default function AdminFormacionVirtual() {
                                                     <span className="text-xs text-slate-400">Sin constancia</span>
                                                 )}
                                             </td>
+                                            <td className="p-3.5 whitespace-nowrap text-center">
+                                                <button
+                                                    onClick={() => handleDeleteResult(r)}
+                                                    disabled={deletingResultId === r.id}
+                                                    className="inline-flex items-center gap-1 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                                    title="Eliminar evaluación"
+                                                >
+                                                    {deletingResultId === r.id ? (
+                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                    ) : (
+                                                        <Trash className="w-3.5 h-3.5" />
+                                                    )}
+                                                    Eliminar
+                                                </button>
+                                            </td>
                                         </tr>
                                     );
                                 })}
                                 {filteredResults.length === 0 && (
                                     <tr>
-                                        <td colSpan={9} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
+                                        <td colSpan={10} className="p-6 text-center text-slate-500">No hay evaluaciones registradas para esta capacitación.</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -1548,7 +1696,7 @@ export default function AdminFormacionVirtual() {
                         <div>
                             <h2 className="text-xl font-bold text-slate-800">Registro de Asistencia — Formato F-SIG-056</h2>
                             <p className="text-xs text-slate-500 mt-1">
-                                Trabajadores registrados al ingresar al portal SCHOOL SSOMA con su firma digital.
+                                Trabajadores que culminaron y aprobaron su evaluación en SCHOOL SSOMA, con su firma digital.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -1629,24 +1777,30 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Apellidos y Nombres</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Área / Puesto</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Capacitación</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200">Nota</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Firma</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredRegistrations.map((r, i) => (
+                                {approvedAttendanceList.map((r, i) => (
                                     <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
                                         <td className="p-4 text-sm text-slate-500 whitespace-nowrap">
                                             {r.created_at ? new Date(r.created_at).toLocaleString('es-PE') : '-'}
                                         </td>
-                                        <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">{r.user_dni}</td>
-                                        <td className="p-4 text-sm font-semibold text-slate-800">{r.user_name}</td>
+                                        <td className="p-4 text-sm text-slate-700 font-medium whitespace-nowrap">{r.user_dni || '-'}</td>
+                                        <td className="p-4 text-sm font-semibold text-slate-800">{r.clean_user_name}</td>
                                         <td className="p-4 text-sm text-slate-600">{r.user_position || '-'}</td>
-                                        <td className="p-4 text-sm text-slate-600">{r.training_title || 'Ingreso general'}</td>
+                                        <td className="p-4 text-sm text-slate-600">{r.training_title || '-'}</td>
+                                        <td className="p-4 text-sm whitespace-nowrap">
+                                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">
+                                                {r.score} / 20 · APROBADO
+                                            </span>
+                                        </td>
                                         <td className="p-3">
-                                            {r.user_signature ? (
+                                            {r.resolved_signature ? (
                                                 <img
-                                                    src={r.user_signature}
-                                                    alt={`Firma de ${r.user_name}`}
+                                                    src={r.resolved_signature}
+                                                    alt={`Firma de ${r.clean_user_name}`}
                                                     className="h-10 max-w-[140px] object-contain border border-slate-200 rounded bg-white p-1"
                                                 />
                                             ) : (
@@ -1655,10 +1809,10 @@ export default function AdminFormacionVirtual() {
                                         </td>
                                     </tr>
                                 ))}
-                                {filteredRegistrations.length === 0 && (
+                                {approvedAttendanceList.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="p-6 text-center text-slate-500">
-                                            No hay trabajadores registrados con los filtros seleccionados.
+                                        <td colSpan={7} className="p-6 text-center text-slate-500">
+                                            No hay trabajadores con evaluación aprobada para los filtros seleccionados.
                                         </td>
                                     </tr>
                                 )}
@@ -2024,31 +2178,46 @@ export default function AdminFormacionVirtual() {
                                                 )}
                                             </td>
                                             <td className="p-3.5 whitespace-nowrap">
-                                                {r.consent_drive_url ? (
-                                                    <a
-                                                        href={r.consent_drive_url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                                                        title="Ver Constancia PDF en Google Drive"
-                                                    >
-                                                        <ExternalLink className="w-3.5 h-3.5" /> Ver PDF
-                                                    </a>
-                                                ) : (
+                                                <div className="inline-flex items-center gap-2">
+                                                    {r.consent_drive_url ? (
+                                                        <a
+                                                            href={r.consent_drive_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                                                            title="Ver Constancia PDF en Google Drive"
+                                                        >
+                                                            <ExternalLink className="w-3.5 h-3.5" /> Ver PDF
+                                                        </a>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => handleOpenConsentDrivePdf(r)}
+                                                            disabled={uploadingConsentId === r.id}
+                                                            className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                                            title="Ver Constancia PDF en Google Drive"
+                                                        >
+                                                            {uploadingConsentId === r.id ? (
+                                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                            ) : (
+                                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                            )}
+                                                            Ver PDF
+                                                        </button>
+                                                    )}
                                                     <button
-                                                        onClick={() => handleOpenConsentDrivePdf(r)}
-                                                        disabled={uploadingConsentId === r.id}
-                                                        className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
-                                                        title="Ver Constancia PDF en Google Drive"
+                                                        onClick={() => handleDeleteConsent(r)}
+                                                        disabled={deletingConsentKey === (String(r.user_dni || '').trim() || String(r.id || ''))}
+                                                        className="inline-flex items-center gap-1 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                                        title="Eliminar Declaración Jurada"
                                                     >
-                                                        {uploadingConsentId === r.id ? (
+                                                        {deletingConsentKey === (String(r.user_dni || '').trim() || String(r.id || '')) ? (
                                                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                                         ) : (
-                                                            <ExternalLink className="w-3.5 h-3.5" />
+                                                            <Trash className="w-3.5 h-3.5" />
                                                         )}
-                                                        Ver PDF
+                                                        Eliminar
                                                     </button>
-                                                )}
+                                                </div>
                                             </td>
                                         </tr>
                                     );

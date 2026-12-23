@@ -295,3 +295,45 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }
 }
+
+export async function DELETE(req: NextRequest) {
+    try {
+        await ensureRegistrationsTable();
+        const workspace = getRequestWorkspace(req);
+        const { searchParams } = new URL(req.url);
+        const dni = (searchParams.get('dni') || '').trim();
+        const id = (searchParams.get('id') || '').trim();
+
+        if (!dni && !id) {
+            return NextResponse.json({ success: false, error: 'Se requiere DNI o ID para eliminar la declaración jurada' }, { status: 400 });
+        }
+
+        if (dni) {
+            await db.execute(
+                `UPDATE virtual_training_registrations
+                 SET consent_accepted = 0,
+                     consent_accepted_at = NULL,
+                     consent_version = NULL,
+                     consent_text = NULL,
+                     consent_drive_url = NULL
+                 WHERE user_dni = ? AND workspace = ?`,
+                [dni, workspace]
+            );
+        } else {
+            await db.execute(
+                `UPDATE virtual_training_registrations
+                 SET consent_accepted = 0,
+                     consent_accepted_at = NULL,
+                     consent_version = NULL,
+                     consent_text = NULL,
+                     consent_drive_url = NULL
+                 WHERE id = ? AND workspace = ?`,
+                [id, workspace]
+            );
+        }
+
+        return NextResponse.json({ success: true });
+    } catch (e: any) {
+        return NextResponse.json({ success: false, error: e.message }, { status: 500 });
+    }
+}

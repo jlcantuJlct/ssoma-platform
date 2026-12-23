@@ -590,13 +590,15 @@ export default function LicenciaCardGeneratorModal({
                                                 style={{
                                                     backgroundColor: "#002060",
                                                     color: "#ffffff",
-                                                    padding: "1.3mm 2mm",
+                                                    padding: "1.2mm 1.7mm",
                                                     borderRadius: "1.6mm 0 1.6mm 0",
                                                     fontWeight: 800,
-                                                    fontSize: "6.4pt",
+                                                    fontSize: "6pt",
                                                     lineHeight: 1.2,
-                                                    letterSpacing: "0.2px",
-                                                    width: "26mm",
+                                                    letterSpacing: "0.15px",
+                                                    width: "27.5mm",
+                                                    whiteSpace: "nowrap",
+                                                    flexShrink: 0,
                                                 }}
                                             >
                                                 <div>LICENCIA INTERNA</div>
@@ -840,14 +842,14 @@ export default function LicenciaCardGeneratorModal({
                                         }}
                                     >
                                         {/* Top Dark Gray Header + MTC Table */}
-                                        <div style={{ backgroundColor: "#404040", color: "#ffffff", overflow: "hidden" }}>
+                                        <div style={{ backgroundColor: "#404040", color: "#ffffff", flexShrink: 0 }}>
                                             <div
                                                 style={{
-                                                    padding: "1.8mm 1.6mm 1.5mm 1.6mm",
+                                                    padding: "1.3mm 1.4mm 1.1mm 1.4mm",
                                                     textAlign: "center",
-                                                    fontSize: "7.2pt",
+                                                    fontSize: "6.5pt",
                                                     fontWeight: 600,
-                                                    lineHeight: 1.2,
+                                                    lineHeight: 1.18,
                                                 }}
                                             >
                                                 “Todos nuestros trabajadores de regreso a casa, sanos y salvos todos los días”.
@@ -856,7 +858,8 @@ export default function LicenciaCardGeneratorModal({
                                                 style={{
                                                     width: "100%",
                                                     borderCollapse: "collapse",
-                                                    fontSize: "5.7pt",
+                                                    fontSize: "5.5pt",
+                                                    lineHeight: 1.15,
                                                     color: "#ffffff",
                                                 }}
                                             >
@@ -864,10 +867,10 @@ export default function LicenciaCardGeneratorModal({
                                                     <tr>
                                                         <td
                                                             style={{
-                                                                width: "45%",
+                                                                width: "46%",
                                                                 textAlign: "right",
                                                                 fontWeight: 700,
-                                                                padding: "1.2mm 1.3mm",
+                                                                padding: "0.95mm 1.2mm",
                                                                 borderRight: "0.7px solid #ffffff",
                                                             }}
                                                         >
@@ -875,8 +878,8 @@ export default function LicenciaCardGeneratorModal({
                                                         </td>
                                                         <td
                                                             style={{
-                                                                width: "55%",
-                                                                padding: "1.2mm 1.4mm",
+                                                                width: "54%",
+                                                                padding: "0.95mm 1.3mm",
                                                                 fontWeight: 700,
                                                                 borderBottom: "0.7px solid #ffffff",
                                                             }}
@@ -889,7 +892,7 @@ export default function LicenciaCardGeneratorModal({
                                                             style={{
                                                                 textAlign: "right",
                                                                 fontWeight: 700,
-                                                                padding: "1.3mm 1.3mm",
+                                                                padding: "0.95mm 1.2mm",
                                                                 borderRight: "0.7px solid #ffffff",
                                                             }}
                                                         >
@@ -897,7 +900,7 @@ export default function LicenciaCardGeneratorModal({
                                                         </td>
                                                         <td
                                                             style={{
-                                                                padding: "1.3mm 1.4mm",
+                                                                padding: "0.95mm 1.3mm",
                                                                 fontWeight: 700,
                                                                 borderBottom: "0.7px solid #ffffff",
                                                             }}
@@ -910,7 +913,7 @@ export default function LicenciaCardGeneratorModal({
                                                             style={{
                                                                 textAlign: "right",
                                                                 fontWeight: 700,
-                                                                padding: "1.2mm 1.3mm",
+                                                                padding: "0.95mm 1.2mm",
                                                                 borderRight: "0.7px solid #ffffff",
                                                             }}
                                                         >
@@ -918,7 +921,7 @@ export default function LicenciaCardGeneratorModal({
                                                         </td>
                                                         <td
                                                             style={{
-                                                                padding: "1.2mm 1.4mm",
+                                                                padding: "0.95mm 1.3mm",
                                                                 fontWeight: 700,
                                                                 borderBottom: "0.7px solid #ffffff",
                                                             }}
@@ -931,7 +934,7 @@ export default function LicenciaCardGeneratorModal({
                                                             style={{
                                                                 textAlign: "right",
                                                                 fontWeight: 700,
-                                                                padding: "1.2mm 1.3mm 1.5mm 1.3mm",
+                                                                padding: "0.95mm 1.2mm 1.2mm 1.2mm",
                                                                 borderRight: "0.7px solid #ffffff",
                                                             }}
                                                         >
@@ -939,8 +942,9 @@ export default function LicenciaCardGeneratorModal({
                                                         </td>
                                                         <td
                                                             style={{
-                                                                padding: "1.2mm 1.4mm 1.5mm 1.4mm",
+                                                                padding: "0.95mm 1.3mm 1.2mm 1.3mm",
                                                                 fontWeight: 700,
+                                                                wordBreak: "break-word",
                                                             }}
                                                         >
                                                             {restricciones || "S/R"}
@@ -954,23 +958,25 @@ export default function LicenciaCardGeneratorModal({
                                         <div
                                             style={{
                                                 flex: 1,
+                                                minHeight: 0,
                                                 display: "flex",
                                                 flexDirection: "column",
                                                 justifyContent: "space-between",
-                                                padding: "0.6mm 0.8mm",
+                                                padding: "0.4mm 0.8mm",
                                             }}
                                         >
-                                            <div style={{ fontSize: "6.6pt", fontWeight: 800, color: "#333333" }}>
+                                            <div style={{ fontSize: "6.4pt", fontWeight: 800, color: "#333333" }}>
                                                 Aprobado por CASA:
                                             </div>
                                             <div
                                                 style={{
                                                     flex: 1,
+                                                    minHeight: 0,
                                                     display: "flex",
                                                     flexDirection: "column",
                                                     alignItems: "center",
                                                     justifyContent: "flex-end",
-                                                    paddingBottom: "0.5mm",
+                                                    paddingBottom: "0.4mm",
                                                 }}
                                             >
                                                 {autorizadorFirmaUrl ? (
@@ -978,27 +984,27 @@ export default function LicenciaCardGeneratorModal({
                                                         src={autorizadorFirmaUrl}
                                                         alt="Firma autorizador"
                                                         style={{
-                                                            maxHeight: "12mm",
+                                                            maxHeight: "10.5mm",
                                                             maxWidth: "36mm",
                                                             objectFit: "contain",
-                                                            marginBottom: "0.5mm",
+                                                            marginBottom: "0.4mm",
                                                         }}
                                                     />
                                                 ) : (
-                                                    <div style={{ height: "10mm" }} />
+                                                    <div style={{ height: "7.5mm" }} />
                                                 )}
                                                 <div
                                                     style={{
                                                         width: "82%",
                                                         borderTop: "0.7px solid #333333",
-                                                        paddingTop: "0.6mm",
+                                                        paddingTop: "0.5mm",
                                                         textAlign: "center",
                                                     }}
                                                 >
-                                                    <div style={{ fontSize: "6pt", fontWeight: 800, color: "#111111", lineHeight: 1.15 }}>
+                                                    <div style={{ fontSize: "5.9pt", fontWeight: 800, color: "#111111", lineHeight: 1.15 }}>
                                                         {autorizadorNombre || "Nombre del Administrador / Gerente"}
                                                     </div>
-                                                    <div style={{ fontSize: "5.3pt", color: "#444444", lineHeight: 1.15 }}>
+                                                    <div style={{ fontSize: "5.2pt", color: "#444444", lineHeight: 1.15 }}>
                                                         {autorizadorCargo || "Administrador / Gerente"}
                                                     </div>
                                                 </div>
@@ -1008,19 +1014,20 @@ export default function LicenciaCardGeneratorModal({
                                         {/* OBSERVACIONES Box */}
                                         <div
                                             style={{
+                                                flexShrink: 0,
                                                 border: "0.9px solid #333333",
                                                 borderRadius: "2.8mm 0 2.8mm 0",
-                                                padding: "1.4mm 1.8mm",
+                                                padding: "1.1mm 1.6mm",
                                                 backgroundColor: "#ffffff",
                                             }}
                                         >
                                             <div
                                                 style={{
                                                     textAlign: "center",
-                                                    fontSize: "6.4pt",
+                                                    fontSize: "6.2pt",
                                                     fontWeight: 800,
                                                     color: "#333333",
-                                                    marginBottom: "0.8mm",
+                                                    marginBottom: "0.6mm",
                                                 }}
                                             >
                                                 OBSERVACIONES:
@@ -1028,13 +1035,13 @@ export default function LicenciaCardGeneratorModal({
                                             <ul
                                                 style={{
                                                     margin: 0,
-                                                    paddingLeft: "3mm",
-                                                    fontSize: "5.2pt",
-                                                    lineHeight: 1.25,
+                                                    paddingLeft: "2.8mm",
+                                                    fontSize: "5.1pt",
+                                                    lineHeight: 1.2,
                                                     color: "#222222",
                                                 }}
                                             >
-                                                <li style={{ marginBottom: "0.5mm" }}>
+                                                <li style={{ marginBottom: "0.4mm" }}>
                                                     El portador debe cumplir con el Reglamento Interno de Tránsito y normas del MTC.
                                                 </li>
                                                 <li>
@@ -1046,16 +1053,17 @@ export default function LicenciaCardGeneratorModal({
                                         {/* EMERGENCIA COMUNICARSE Box */}
                                         <div
                                             style={{
+                                                flexShrink: 0,
                                                 backgroundColor: "#404040",
                                                 color: "#ffffff",
                                                 borderRadius: "2mm 0 2mm 0",
-                                                padding: "1.6mm 2mm",
+                                                padding: "1.3mm 1.8mm",
                                             }}
                                         >
-                                            <div style={{ fontSize: "6.8pt", fontWeight: 800, letterSpacing: "0.2px" }}>
+                                            <div style={{ fontSize: "6.4pt", fontWeight: 800, letterSpacing: "0.2px" }}>
                                                 EMERGENCIA COMUNICARSE:
                                             </div>
-                                            <div style={{ fontSize: "6.2pt", fontWeight: 700, marginTop: "0.5mm" }}>
+                                            <div style={{ fontSize: "5.9pt", fontWeight: 700, marginTop: "0.4mm" }}>
                                                 Celular RR.HH.: {emergenciaContacto || "Por configurar"}
                                             </div>
                                         </div>

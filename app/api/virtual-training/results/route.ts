@@ -84,3 +84,19 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }
 }
+
+export async function DELETE(req: NextRequest) {
+    try {
+        const { searchParams } = new URL(req.url);
+        const id = (searchParams.get('id') || '').trim();
+
+        if (!id) {
+            return NextResponse.json({ success: false, error: 'Se requiere el ID de la evaluación a eliminar' }, { status: 400 });
+        }
+
+        await db.execute('DELETE FROM virtual_training_results WHERE id = ?', [id]);
+        return NextResponse.json({ success: true });
+    } catch (e: any) {
+        return NextResponse.json({ success: false, error: e.message }, { status: 500 });
+    }
+}

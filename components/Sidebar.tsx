@@ -318,8 +318,8 @@ export default function Sidebar() {
                         </div>
                         <SidebarItem hasAlert={alerts['/pma']} icon={<Leaf size={16} className="text-emerald-500 group-hover:text-emerald-300 transition-colors" />} label="Control de Fotos PMA" href="/pma" active={pathname === '/pma'} />
                         <SidebarItem hasAlert={alerts['/residuos']} icon={<Scale size={16} className="text-teal-500 group-hover:text-teal-300 transition-colors" />} label="Pesaje de Residuos" href="/residuos" active={pathname === '/residuos'} />
-                        <SidebarItem hasAlert={alerts['/gestion-residuos']} icon={<Archive size={16} className="text-emerald-500 group-hover:text-emerald-300 transition-colors" />} label="Gestión de Residuos" href="/gestion-residuos" active={pathname === '/gestion-residuos'} />
-                        <SidebarItem hasAlert={alerts['/manifiesto']} icon={<Recycle size={16} className="text-lime-500 group-hover:text-lime-300 transition-colors" />} label="Control de Manifiestos" href="/manifiesto" active={pathname === '/manifiesto'} />
+                        <SidebarItem hasAlert={alerts['/gestion-residuos']} icon={<Archive size={16} className="text-emerald-500 group-hover:text-emerald-300 transition-colors" />} label="Control de Certificados RRSS" href="/gestion-residuos" active={pathname === '/gestion-residuos'} />
+                        <SidebarItem hasAlert={alerts['/manifiesto']} icon={<Recycle size={16} className="text-lime-500 group-hover:text-lime-300 transition-colors" />} label="Control de Manifiestos de RRPP" href="/manifiesto" active={pathname === '/manifiesto'} />
                         <SidebarItem hasAlert={alerts['/autorizaciones-auxiliares']} icon={<FileSignature size={16} className="text-cyan-500 group-hover:text-cyan-300 transition-colors" />} label="Aut. Áreas Aux." href="/autorizaciones-auxiliares" active={pathname === '/autorizaciones-auxiliares'} />
                     </div>
 
