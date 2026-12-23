@@ -36,6 +36,13 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
         }
     };
 
+    // Extraer src si el administrador pegó un código <iframe> completo de SharePoint/OneDrive
+    const normalizeRawVideoUrl = (rawUrl: string) => {
+        const trimmed = String(rawUrl || "").trim();
+        const iframeSrcMatch = trimmed.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+        return iframeSrcMatch ? iframeSrcMatch[1].trim() : trimmed;
+    };
+
     // Extraer ID de YouTube
     const getYouTubeId = (url: string) => {
         const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
@@ -49,10 +56,49 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
         return match ? match[1] : null;
     };
 
+    // Detectar y normalizar enlaces de SharePoint / OneDrive corporativo (Microsoft 365 / Stream)
+    const getSharePointEmbedUrl = (url: string): string | null => {
+        const lower = url.toLowerCase();
+        const isMs =
+            lower.includes("sharepoint.com") ||
+            lower.includes("onedrive.live.com") ||
+            lower.includes("1drv.ms");
+        if (!isMs) return null;
+
+        // Si ya es una URL de embed oficial (embed.aspx, /embed?, action=embedview, nav=...)
+        if (
+            lower.includes("embed.aspx") ||
+            lower.includes("onedrive.live.com/embed") ||
+            lower.includes("action=embedview")
+        ) {
+            return url;
+        }
+
+        // Si es un enlace compartido estándar de SharePoint (:v:/g/... o :v:/s/...)
+        if (lower.includes("sharepoint.com")) {
+            const sep = url.includes("?") ? "&" : "?";
+            return `${url}${sep}action=embedview`;
+        }
+
+        return url;
+    };
+
+    // Detectar enlace directo a archivo MP4 / WebM (Vercel Blob, Cloudflare R2, etc.)
+    const isDirectVideoUrl = (url: string): boolean => {
+        const lower = url.toLowerCase();
+        return (
+            /\.(mp4|webm|ogg)(\?.*)?$/i.test(lower) ||
+            lower.includes("blob.vercel-storage.com")
+        );
+    };
+
     if (!training) return <div className="min-h-screen bg-slate-50 p-8 flex justify-center items-center"><Loader2 className="animate-spin text-indigo-600 w-8 h-8" /></div>;
 
-    const ytId = getYouTubeId(training.video_url);
-    const driveId = getDriveId(training.video_url);
+    const cleanVideoUrl = normalizeRawVideoUrl(training.video_url || "");
+    const ytId = getYouTubeId(cleanVideoUrl);
+    const driveId = getDriveId(cleanVideoUrl);
+    const sharePointEmbedUrl = getSharePointEmbedUrl(cleanVideoUrl);
+    const directVideo = !ytId && !driveId && !sharePointEmbedUrl && isDirectVideoUrl(cleanVideoUrl);
 
     return (
         <div className="min-h-screen bg-slate-900 flex flex-col">
@@ -83,6 +129,44 @@ export default function WatchTrainingPage({ params }: { params: { id: string } }
                                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
                                     allowFullScreen
                                 ></iframe>
+                            </div>
+                        </div>
+                    ) : sharePointEmbedUrl ? (
+                        <div className="w-full max-w-5xl flex flex-col items-center">
+                            <div className="w-full aspect-video rounded-xl overflow-hidden shadow-2xl border border-slate-800 relative bg-black mb-4">
+                                <iframe
+                                    className="w-full h-full absolute top-0 left-0"
+                                    src={sharePointEmbedUrl}
+                                    title="Capacitación (SharePoint / OneDrive)"
+                                    frameBorder="0"
+                                    allow="autoplay; fullscreen; encrypted-media"
+                                    allowFullScreen
+                                ></iframe>
+                            </div>
+                            <p className="text-slate-400 text-xs text-center">
+                                ¿No carga el reproductor?{" "}
+                                <a
+                                    href={cleanVideoUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-indigo-400 font-bold hover:underline"
+                                >
+                                    Abrir video en SharePoint / OneDrive
+                                </a>
+                            </p>
+                        </div>
+                    ) : directVideo ? (
+                        <div className="w-full max-w-5xl flex flex-col items-center">
+                            <div className="w-full aspect-video rounded-xl overflow-hidden shadow-2xl border border-slate-800 relative bg-black mb-4">
+                                <video
+                                    className="w-full h-full object-contain bg-black"
+                                    src={cleanVideoUrl}
+                                    controls
+                                    controlsList="nodownload"
+                                    disablePictureInPicture
+                                    playsInline
+                                    onContextMenu={(e) => e.preventDefault()}
+                                />
                             </div>
                         </div>
                     ) : driveId ? (
