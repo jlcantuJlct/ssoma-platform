@@ -554,11 +554,11 @@ export default function PublicReporteACPage() {
                         </button>
 
                         <div className="flex justify-center pt-2">
-                            <div className="relative">
+                            <div className="relative animate-icon-float">
                                 <img 
                                     src={isLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png'} 
                                     alt="Icono TOP" 
-                                    className="w-20 h-20 rounded-2xl shadow-2xl border-2 border-white/20 mx-auto"
+                                    className="w-20 h-20 rounded-2xl shadow-2xl border-2 border-white/25 mx-auto"
                                 />
                                 <span className={`absolute -bottom-2 -right-2 ${isLongitudinal ? 'bg-emerald-500' : 'bg-orange-500'} text-white rounded-full p-1 shadow-md`}>
                                     <Check size={14} />
@@ -684,7 +684,7 @@ export default function PublicReporteACPage() {
                 {!isStandalone && !installSuccess && (
                     <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 shadow-lg transition-all animate-in fade-in duration-300 ${isLongitudinal ? 'bg-emerald-950/40 border-emerald-500/40' : 'bg-orange-950/40 border-orange-500/40'}`}>
                         <div className="flex items-center gap-3">
-                            <img src={isLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png'} alt="Icono" className="w-10 h-10 rounded-xl shrink-0 border border-white/10" />
+                            <img src={isLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png'} alt="Icono" className="w-10 h-10 rounded-xl shrink-0 border border-white/15 animate-icon-float" />
                             <div>
                                 <p className="text-white text-xs sm:text-sm font-bold">
                                     ¿Fijar la Tarjeta TOP como icono en tu celular?

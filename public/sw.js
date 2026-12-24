@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const REFERENCIAS_CACHE = 'referencias-imagenes';
-const APP_CACHE         = 'app-cache-v4';
+const APP_CACHE         = 'app-cache-v5';
 
 // Rutas esenciales para navegación offline inmediata
 const PRECACHE_URLS = [
@@ -13,9 +13,13 @@ const PRECACHE_URLS = [
   '/dashboard',
   '/inspections',
   '/public/reporte-ac',
+  '/formacion-virtual',
   '/manifest.json',
+  '/manifest-school.json',
   '/icon-192.png',
-  '/icon-512.png'
+  '/icon-512.png',
+  '/icons/school-192.png',
+  '/icons/school-512.png'
 ];
 
 const REFERENCIAS_PATHS = [

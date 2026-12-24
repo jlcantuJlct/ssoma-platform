@@ -131,6 +131,27 @@
   animation: shimmer 1.5s linear infinite;
 }
 
+/* Movimiento suave en su posición para íconos de acceso directo */
+@keyframes icon-float-pulse {
+  0%, 100% {
+    transform: translateY(0px) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-4px) scale(1.04) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.02) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-4px) scale(1.04) rotate(1.5deg);
+  }
+}
+
+.animate-icon-float {
+  animation: icon-float-pulse 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
 /* Scrollbar personalizado para tablas y paneles de trabajo */
 .custom-scrollbar {
   scrollbar-width: thin;

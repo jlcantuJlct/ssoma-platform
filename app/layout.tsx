@@ -20,18 +20,30 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "SSOMA Platform | Gestión Integral de Seguridad y Salud",
   description: "Plataforma corporativa para el seguimiento del programa anual de Seguridad, Salud Ocupacional y Medio Ambiente (SSOMA). Gestión de indicadores, inspecciones y cumplimiento normativo.",
-  applicationName: "SSOMA Antigravity",
+  applicationName: "SSOMA Platform",
   keywords: ["SSOMA", "Seguridad", "Salud Ocupacional", "Medio Ambiente", "Gestión de Riesgos", "SCSST", "Dashboard"],
   robots: "index, follow",
-  manifest: "/manifest.json",
+  manifest: "/manifest-platform.json",
   icons: {
     icon: "/icon-192.png",
+    shortcut: "/icon-192.png",
     apple: "/icon-192.png",
   },
   appleWebApp: {
-    title: "TOP",
+    title: "SSOMA",
     statusBarStyle: "black-translucent",
     capable: true,
+  },
+  openGraph: {
+    title: "SSOMA Platform | Gestión Integral de Seguridad y Salud",
+    description: "Plataforma corporativa SSOMA: indicadores, inspecciones, reportes y cumplimiento normativo.",
+    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "SSOMA Platform" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "SSOMA Platform",
+    description: "Gestión Integral de Seguridad, Salud Ocupacional y Medio Ambiente.",
+    images: ["/icon-512.png"],
   },
 };
 
