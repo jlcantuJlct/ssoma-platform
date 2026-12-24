@@ -43,7 +43,7 @@ export default function SchoolInstallPrompt() {
                 manifestTag.rel = "manifest";
                 document.head.appendChild(manifestTag);
             }
-            manifestTag.href = "/manifest-school.json";
+            manifestTag.href = "/manifest-school.json?v=18";
 
             let appleIconTag = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
             if (!appleIconTag) {
@@ -51,7 +51,7 @@ export default function SchoolInstallPrompt() {
                 appleIconTag.rel = "apple-touch-icon";
                 document.head.appendChild(appleIconTag);
             }
-            appleIconTag.href = "/icons/school-192.png";
+            appleIconTag.href = "/icons/school-192.png?v=18";
         } catch {
             // Ignorar errores de manipulación del head
         }

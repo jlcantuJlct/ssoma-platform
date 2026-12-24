@@ -18,16 +18,17 @@ import { Providers } from "@/components/Providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://ssoma-platform.vercel.app"),
   title: "SSOMA Platform | Gestión Integral de Seguridad y Salud",
   description: "Plataforma corporativa para el seguimiento del programa anual de Seguridad, Salud Ocupacional y Medio Ambiente (SSOMA). Gestión de indicadores, inspecciones y cumplimiento normativo.",
   applicationName: "SSOMA Platform",
   keywords: ["SSOMA", "Seguridad", "Salud Ocupacional", "Medio Ambiente", "Gestión de Riesgos", "SCSST", "Dashboard"],
   robots: "index, follow",
-  manifest: "/manifest-platform.json",
+  manifest: "/manifest-platform.json?v=16",
   icons: {
-    icon: "/icon-192.png",
-    shortcut: "/icon-192.png",
-    apple: "/icon-192.png",
+    icon: [{ url: "/icon-192.png?v=16", type: "image/png" }],
+    shortcut: "/icon-192.png?v=16",
+    apple: "/icon-192.png?v=16",
   },
   appleWebApp: {
     title: "SSOMA",
@@ -37,13 +38,13 @@ export const metadata: Metadata = {
   openGraph: {
     title: "SSOMA Platform | Gestión Integral de Seguridad y Salud",
     description: "Plataforma corporativa SSOMA: indicadores, inspecciones, reportes y cumplimiento normativo.",
-    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "SSOMA Platform" }],
+    images: [{ url: "/icon-512.png?v=16", width: 512, height: 512, alt: "SSOMA Platform" }],
   },
   twitter: {
     card: "summary",
     title: "SSOMA Platform",
     description: "Gestión Integral de Seguridad, Salud Ocupacional y Medio Ambiente.",
-    images: ["/icon-512.png"],
+    images: ["/icon-512.png?v=16"],
   },
 };
 

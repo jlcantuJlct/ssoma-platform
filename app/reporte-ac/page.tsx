@@ -781,7 +781,7 @@ export default function ReporteACPage() {
         ? (qrMode === 'cloud' ? cloudBaseUrl : lanBaseUrl)
         : (typeof window !== 'undefined' ? window.location.origin + '/public/reporte-ac' : cloudBaseUrl);
     const qrFullUrl = `${qrBaseUrl}?workspace=${encodeURIComponent(effectiveQrProject)}&v=${qrTimestamp}`;
-    const qrIconSrc = isQrLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png';
+    const qrIconSrc = '/icons/top-192.png?v=18';
     const qrAppTitle = isQrLongitudinal ? 'TOP - Longitudinal 4' : 'TOP - Red Vial 6';
 
     return (

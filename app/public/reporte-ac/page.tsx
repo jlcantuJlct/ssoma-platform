@@ -252,11 +252,11 @@ export default function PublicReporteACPage() {
         setProjectWorkspace(targetWs);
         setProjectLocations(getLocationsForWorkspace(targetWs));
 
-        // 2. Vincular el manifest y el icono exclusivo del proyecto al navegador
+        // 2. Vincular el manifest del proyecto y el icono unificado de Tarjeta TOP al navegador
         try {
             const isLong = targetWs.toLowerCase().includes('longitudinal');
-            const targetManifest = isLong ? '/manifest-l4.json' : '/manifest-rv6.json';
-            const targetAppleIcon = isLong ? '/icons/l4-192.png' : '/icons/rv6-192.png';
+            const targetManifest = isLong ? '/manifest-l4.json?v=18' : '/manifest-rv6.json?v=18';
+            const targetAppleIcon = '/icons/top-192.png?v=18';
 
             let manifestTag = document.querySelector('link[rel="manifest"]') as HTMLLinkElement;
             if (!manifestTag) {
@@ -556,7 +556,7 @@ export default function PublicReporteACPage() {
                         <div className="flex justify-center pt-2">
                             <div className="relative animate-icon-float">
                                 <img 
-                                    src={isLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png'} 
+                                    src="/icons/top-192.png?v=18" 
                                     alt="Icono TOP" 
                                     className="w-20 h-20 rounded-2xl shadow-2xl border-2 border-white/25 mx-auto"
                                 />
@@ -684,7 +684,7 @@ export default function PublicReporteACPage() {
                 {!isStandalone && !installSuccess && (
                     <div className={`p-4 rounded-2xl border flex items-center justify-between gap-3 shadow-lg transition-all animate-in fade-in duration-300 ${isLongitudinal ? 'bg-emerald-950/40 border-emerald-500/40' : 'bg-orange-950/40 border-orange-500/40'}`}>
                         <div className="flex items-center gap-3">
-                            <img src={isLongitudinal ? '/icons/l4-192.png' : '/icons/rv6-192.png'} alt="Icono" className="w-10 h-10 rounded-xl shrink-0 border border-white/15 animate-icon-float" />
+                            <img src="/icons/top-192.png?v=18" alt="Icono" className="w-10 h-10 rounded-xl shrink-0 border border-white/15 animate-icon-float" />
                             <div>
                                 <p className="text-white text-xs sm:text-sm font-bold">
                                     ¿Fijar la Tarjeta TOP como icono en tu celular?
