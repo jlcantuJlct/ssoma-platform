@@ -3,7 +3,7 @@
   "name": "SSOMA Platform",
   "short_name": "SSOMA",
   "description": "Plataforma Integral de Gestión de Seguridad, Salud Ocupacional y Medio Ambiente",
-  "start_url": "/dashboard",
+  "start_url": "/dashboard?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

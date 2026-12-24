@@ -10,6 +10,7 @@ import UserMenu from "@/components/UserMenu";
 import ActivityTracker from "@/components/ActivityTracker";
 import VoiceNavigator from "@/components/VoiceNavigator";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import PlatformInstallPrompt from "@/components/PlatformInstallPrompt";
 import YearContextBanner from "@/components/YearContextBanner";
 export const dynamic = 'force-dynamic';
 
@@ -58,6 +59,7 @@ export default function RootLayout({
       <body className={`${inter.className} min-h-screen bg-background flex`}>
         <Providers>
           <ServiceWorkerRegister />
+          <PlatformInstallPrompt />
           <ErrorBoundary>
             <ActivityTracker />
             <Sidebar />
