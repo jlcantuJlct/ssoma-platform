@@ -48,6 +48,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
 import { getAvailableWorkspaces, syncMasterLocationsToServer, getMasterLocationsPayload } from '@/lib/locations';
 import NetworkHealthWidget from '@/components/dashboard/NetworkHealthWidget';
+import PlatformQrModal from '@/components/PlatformQrModal';
 
 export default function Sidebar() {
     const { user, activeYear, showPreviousYear, switchWorkspace, switchYear, toggleShowPreviousYear } = useAuth();
@@ -139,7 +140,10 @@ export default function Sidebar() {
                         </h1>
                     </Link>
                     <p className="text-[10px] text-slate-500 uppercase tracking-[0.2em] font-black">Sistema de Gestión</p>
-                    
+
+                    {/* Botón QR, Enlace e Instalación de Plataforma SSOMA (PC / Celular) */}
+                    <PlatformQrModal />
+
                     {/* Consumo de Red Compacto */}
                     <NetworkHealthWidget />
 
