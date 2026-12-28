@@ -2021,7 +2021,7 @@ export default function AdminFormacionVirtual() {
                             <p className="text-[11px] font-bold uppercase text-slate-500">Total Personal (SCTR + Portal)</p>
                             <p className="text-2xl font-black text-slate-800 mt-0.5">{personnelControlList.length}</p>
                             <p className="text-[11px] text-slate-500">
-                                <span className="text-emerald-700 font-bold">{personnelControlList.filter((p) => p.isActiveInSctr).length} activos</span> · {personnelControlList.filter((p) => !p.isActiveInSctr).length} de baja
+                                <span className="text-emerald-700 font-bold">{personnelControlList.filter((p) => p.isActiveInSctr).length} activos</span> · <span className="text-indigo-700 font-bold">{personnelControlList.filter((p) => p.hasEnteredPortal).length} ingresaron</span>
                             </p>
                         </div>
                         <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
@@ -2096,10 +2096,10 @@ export default function AdminFormacionVirtual() {
                                     <th rowSpan={2} className="w-[14%] px-2 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
                                         Apellidos y Nombres
                                     </th>
-                                    <th rowSpan={2} className="w-[9%] px-1.5 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
+                                    <th rowSpan={2} className="w-[8%] px-1.5 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
                                         Puesto / Área
                                     </th>
-                                    <th rowSpan={2} className="w-[62px] px-1 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300 text-center">
+                                    <th rowSpan={2} className="w-[78px] px-1.5 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300 text-center whitespace-nowrap">
                                         Actualidad
                                     </th>
                                     {groupDefs.map((g) => (
