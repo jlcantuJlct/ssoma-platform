@@ -30,7 +30,9 @@ export default function SchoolInstallPrompt() {
     const [installSuccess, setInstallSuccess] = useState(false);
     const [installing, setInstalling] = useState(false);
     const [isIOS, setIsIOS] = useState(false);
+    const [isAndroid, setIsAndroid] = useState(false);
     const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+    const [isUnsupportedAndroidBrowser, setIsUnsupportedAndroidBrowser] = useState(false);
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -59,9 +61,13 @@ export default function SchoolInstallPrompt() {
         // 3. Detectar plataforma y si ya está abierto como acceso directo (standalone)
         const ua = navigator.userAgent || "";
         const iosDetected = /iPad|iPhone|iPod/.test(ua) && !(window as unknown as { MSStream?: unknown }).MSStream;
-        const inAppDetected = /WhatsApp|FBAN|FBAV|Instagram|Line|TikTok|Snapchat/i.test(ua);
+        const androidDetected = /Android/i.test(ua);
+        const inAppDetected = /WhatsApp|FBAN|FBAV|Instagram|Line|TikTok|Snapchat|; wv\)/i.test(ua);
+        const miOrAltBrowser = /MiuiBrowser|XiaoMi|Mint Browser|UCBrowser|Opera|OPR|Firefox|FxiOS|HuaweiBrowser/i.test(ua);
         setIsIOS(iosDetected);
+        setIsAndroid(androidDetected);
         setIsInAppBrowser(inAppDetected);
+        setIsUnsupportedAndroidBrowser(androidDetected && (inAppDetected || miOrAltBrowser));
 
         const searchParams = new URLSearchParams(window.location.search);
         const isPwaSource = searchParams.get("source") === "pwa";
@@ -165,10 +171,18 @@ export default function SchoolInstallPrompt() {
 
         let promptEvent = getPrompt();
 
-        // Si el navegador todavía está activando el Service Worker, esperamos hasta 2.5s a que llegue beforeinstallprompt
+        // En Android dentro de Mi Browser / WhatsApp / navegador sin instalador nativo:
+        // saltar automáticamente a Google Chrome en 1 toque mediante intent:// (sin pedir 3 puntos)
+        if (!promptEvent && isUnsupportedAndroidBrowser && typeof window !== "undefined") {
+            const targetHostPath = `${window.location.host}/formacion-virtual?public=1&install=1`;
+            window.location.href = `intent://${targetHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+            return;
+        }
+
+        // Si el navegador todavía está activando el Service Worker, esperamos hasta 3s a que llegue beforeinstallprompt
         if (!promptEvent && !isIOS && !isInAppBrowser) {
             setInstalling(true);
-            for (let i = 0; i < 10; i++) {
+            for (let i = 0; i < 12; i++) {
                 await new Promise((r) => setTimeout(r, 250));
                 promptEvent = getPrompt();
                 if (promptEvent) break;
@@ -201,9 +215,16 @@ export default function SchoolInstallPrompt() {
             }
         }
 
+        // Si sigue sin prompt en Android (ej. navegador alterno no detectado), intentar abrir directo en Chrome
+        if (isAndroid && typeof window !== "undefined" && !/Chrome\//i.test(navigator.userAgent || "")) {
+            const targetHostPath = `${window.location.host}/formacion-virtual?public=1&install=1`;
+            window.location.href = `intent://${targetHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+            setInstalling(false);
+            return;
+        }
+
         setInstalling(false);
-        // Si el navegador no soporta prompt nativo (iOS Safari, navegador interno, etc.),
-        // mostramos los pasos visuales claros para agregar el acceso directo en 2 toques.
+        // Solo como último recurso (iOS Safari o navegador sin soporte nativo)
         setShowManualSteps(true);
     };
 
