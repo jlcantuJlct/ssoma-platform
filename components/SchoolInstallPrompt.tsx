@@ -74,16 +74,14 @@ export default function SchoolInstallPrompt() {
         const isStandMode =
             window.matchMedia("(display-mode: standalone)").matches ||
             (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+        const isSavedInstalled = localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
 
-        // Solo ocultamos la opción de instalar si REALMENTE se abrió desde el ícono instalado de School SSOMA
-        // (nunca por localStorage viejo, así siempre queda disponible si el usuario borró el ícono o entra desde PC/QR).
-        const openedInsideSchoolPwa = isPwaSource && isStandMode;
-        const openedInsideAnotherPwa = isStandMode && !isPwaSource;
-        if (openedInsideAnotherPwa) {
-            setIsInAppBrowser(true);
-        }
+        // Si ya se abrió desde el ícono instalado (standalone o ?source=pwa) -> ocultar todo
+        const runningAsInstalledApp = isStandMode || isPwaSource;
+        setIsStandalone(runningAsInstalledApp);
 
-        setIsStandalone(openedInsideSchoolPwa);
+        // Si ya está instalado o marcado como instalado -> NO abrir la ventana emergente automáticamente
+        const suppressAutoModal = runningAsInstalledApp || isSavedInstalled;
 
         // Recuperar evento si ya fue capturado en <head> antes de montar React
         const existingPrompt =
@@ -124,10 +122,10 @@ export default function SchoolInstallPrompt() {
         window.addEventListener("pwa-prompt-ready", handlePromptReady);
         window.addEventListener("appinstalled", handleAppInstalled);
 
-        // 4. Mostrar modal automáticamente al entrar a /formacion-virtual si NO está abierto desde su propio ícono instalado
+        // 4. Mostrar modal automáticamente solo la primera vez en navegador normal (nunca si ya está instalado)
         let timer: ReturnType<typeof setTimeout> | undefined;
         const wasDismissed = sessionStorage.getItem(DISMISSED_SESSION_KEY) === "1";
-        if (!openedInsideSchoolPwa && !wasDismissed && pathname === "/formacion-virtual") {
+        if (!suppressAutoModal && !wasDismissed && pathname === "/formacion-virtual") {
             timer = setTimeout(() => {
                 setShowModal(true);
             }, 600);
@@ -414,10 +412,10 @@ export default function SchoolInstallPrompt() {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={handleDismiss}
+                                        onClick={handleMarkInstalledManually}
                                         className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs rounded-xl transition-colors cursor-pointer"
                                     >
-                                        Ahora no, continuar al ingreso
+                                        Ya lo tengo instalado (no volver a mostrar)
                                     </button>
                                 </div>
                             )}
