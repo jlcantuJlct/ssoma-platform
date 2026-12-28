@@ -35,7 +35,7 @@ export default function SchoolInstallPrompt() {
     useEffect(() => {
         if (typeof window === "undefined") return;
 
-        // 1. Asegurar que el manifest y el icono de Apple apunten a School SSOMA
+        // 1. Asegurar que el manifest y los iconos apunten exclusivamente a School SSOMA
         try {
             let manifestTag = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
             if (!manifestTag) {
@@ -43,7 +43,7 @@ export default function SchoolInstallPrompt() {
                 manifestTag.rel = "manifest";
                 document.head.appendChild(manifestTag);
             }
-            manifestTag.href = "/manifest-school.json?v=20";
+            manifestTag.href = "/manifest-school.json?v=21";
 
             let appleIconTag = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
             if (!appleIconTag) {
@@ -51,7 +51,15 @@ export default function SchoolInstallPrompt() {
                 appleIconTag.rel = "apple-touch-icon";
                 document.head.appendChild(appleIconTag);
             }
-            appleIconTag.href = "/icons/school-192.png?v=18";
+            appleIconTag.href = "/icons/school-192.png?v=21";
+
+            let iconTag = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+            if (!iconTag) {
+                iconTag = document.createElement("link");
+                iconTag.rel = "icon";
+                document.head.appendChild(iconTag);
+            }
+            iconTag.href = "/icons/school-192.png?v=21";
         } catch {
             // Ignorar errores de manipulación del head
         }
@@ -73,17 +81,16 @@ export default function SchoolInstallPrompt() {
         const isStandMode =
             window.matchMedia("(display-mode: standalone)").matches ||
             (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-        const isSavedInstalled = localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
 
-        // Si se abrió por QR/enlace dentro de otra PWA del mismo dominio (ej. Plataforma SSOMA con scope antiguo),
-        // NO ocultamos el instalador: mostramos guía para abrir en Chrome e instalar School SSOMA por separado.
-        const openedInsideAnotherPwa = isStandMode && !isPwaSource && !isSavedInstalled;
+        // Solo ocultamos la opción de instalar si REALMENTE se abrió desde el ícono instalado de School SSOMA
+        // (nunca por localStorage viejo, así siempre queda disponible si el usuario borró el ícono o entra desde PC/QR).
+        const openedInsideSchoolPwa = isPwaSource && isStandMode;
+        const openedInsideAnotherPwa = isStandMode && !isPwaSource;
         if (openedInsideAnotherPwa) {
             setIsInAppBrowser(true);
         }
 
-        const alreadyInstalled = isPwaSource || isSavedInstalled || (isStandMode && !openedInsideAnotherPwa);
-        setIsStandalone(alreadyInstalled);
+        setIsStandalone(openedInsideSchoolPwa);
 
         // Recuperar evento si ya fue capturado antes de montar el componente
         const existingPrompt = (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt;
@@ -114,13 +121,13 @@ export default function SchoolInstallPrompt() {
         window.addEventListener("beforeinstallprompt", handleBeforeInstall);
         window.addEventListener("appinstalled", handleAppInstalled);
 
-        // 4. Mostrar modal automáticamente al entrar a /formacion-virtual si aún no está instalado
+        // 4. Mostrar modal automáticamente al entrar a /formacion-virtual si NO está abierto desde su propio ícono instalado
         let timer: ReturnType<typeof setTimeout> | undefined;
         const wasDismissed = sessionStorage.getItem(DISMISSED_SESSION_KEY) === "1";
-        if (!alreadyInstalled && !wasDismissed && pathname === "/formacion-virtual") {
+        if (!openedInsideSchoolPwa && !wasDismissed && pathname === "/formacion-virtual") {
             timer = setTimeout(() => {
                 setShowModal(true);
-            }, 700);
+            }, 600);
         }
 
         return () => {
