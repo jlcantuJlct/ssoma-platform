@@ -29,9 +29,10 @@ export default function AdminFormacionVirtual() {
     const [selectedTrainingId, setSelectedTrainingId] = useState<number | null>(null);
 
     // Control de Capacitaciones State
-    const [sctrWorkers, setSctrWorkers] = useState<Array<{ dni: string; name: string }>>([]);
+    const [sctrWorkers, setSctrWorkers] = useState<Array<{ dni: string; name: string; active?: boolean }>>([]);
+    const [sctrLatestPeriod, setSctrLatestPeriod] = useState<string>('');
     const [controlSearch, setControlSearch] = useState<string>('');
-    const [controlFilter, setControlFilter] = useState<'all' | 'pendientes' | 'sin_ingreso' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
+    const [controlFilter, setControlFilter] = useState<'all' | 'activos' | 'baja' | 'pendientes' | 'sin_ingreso' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
 
     // Declaraciones Juradas (Consentimientos) State
     const [consentSearch, setConsentSearch] = useState<string>('');
@@ -131,6 +132,7 @@ export default function AdminFormacionVirtual() {
             if (dataReg.success) setRegistrations(dataReg.registrations || []);
             if (dataSctr.success && Array.isArray(dataSctr.workers)) {
                 setSctrWorkers(dataSctr.workers);
+                if (dataSctr.latestPeriodLabel) setSctrLatestPeriod(dataSctr.latestPeriodLabel);
             }
         } catch (error) {
             console.error(error);
@@ -458,6 +460,7 @@ export default function AdminFormacionVirtual() {
         name: string;
         position: string;
         fromSctr: boolean;
+        isActiveInSctr: boolean;
         hasEnteredPortal: boolean;
         passedByTrainingId: Map<number, { title: string; date: string; score: number }>;
         passedByTitle: Map<string, { title: string; date: string; score: number }>;
@@ -469,7 +472,7 @@ export default function AdminFormacionVirtual() {
         lastDate: string;
     }>();
 
-    // 1. Precargar toda la relación de personal vigente del SCTR (DNI + Apellidos y Nombres)
+    // 1. Precargar toda la relación de personal vigente del SCTR (DNI + Apellidos y Nombres + Activo/De baja)
     sctrWorkers.forEach((w) => {
         const cleanDni = String(w.dni || '').trim();
         const cleanName = stripDniFromName(w.name, cleanDni);
@@ -482,6 +485,7 @@ export default function AdminFormacionVirtual() {
                 name: cleanName || '-',
                 position: 'Sin especificar (SCTR)',
                 fromSctr: true,
+                isActiveInSctr: w.active !== false,
                 hasEnteredPortal: false,
                 passedByTrainingId: new Map(),
                 passedByTitle: new Map(),
@@ -510,6 +514,7 @@ export default function AdminFormacionVirtual() {
                 name: cleanName || '-',
                 position: regPos || 'Sin especificar',
                 fromSctr: false,
+                isActiveInSctr: false,
                 hasEnteredPortal: true,
                 passedByTrainingId: new Map(),
                 passedByTitle: new Map(),
@@ -547,6 +552,7 @@ export default function AdminFormacionVirtual() {
                 name: cleanName || '-',
                 position: resPos || 'Sin especificar',
                 fromSctr: false,
+                isActiveInSctr: false,
                 hasEnteredPortal: true,
                 passedByTrainingId: new Map(),
                 passedByTitle: new Map(),
@@ -639,6 +645,8 @@ export default function AdminFormacionVirtual() {
     );
 
     const filteredControlList = personnelControlList.filter((p) => {
+        if (controlFilter === 'activos' && !p.isActiveInSctr) return false;
+        if (controlFilter === 'baja' && p.isActiveInSctr) return false;
         if (controlFilter === 'sin_ingreso' && p.hasEnteredPortal) return false;
         if (controlFilter === 'pendientes') {
             const prog = getWorkerProgress(p);
@@ -654,7 +662,8 @@ export default function AdminFormacionVirtual() {
             const matchDni = p.dni.toLowerCase().includes(q);
             const matchName = p.name.toLowerCase().includes(q);
             const matchPos = p.position.toLowerCase().includes(q);
-            if (!matchDni && !matchName && !matchPos) return false;
+            const matchStatus = (p.isActiveInSctr ? 'activo' : 'de baja inactivo').includes(q);
+            if (!matchDni && !matchName && !matchPos && !matchStatus) return false;
         }
         return true;
     });
@@ -670,6 +679,7 @@ export default function AdminFormacionVirtual() {
                 'DNI': p.dni,
                 'Apellidos y Nombres': p.name,
                 'Puesto / Área': p.position,
+                'Actualidad (SCTR)': p.isActiveInSctr ? 'ACTIVO' : 'DE BAJA',
                 'Estado Portal': p.hasEnteredPortal ? 'Ingresó al Portal' : 'Pendiente de Ingreso (SCTR)',
             };
             allMatrixCourses.forEach((course) => {
@@ -1220,7 +1230,7 @@ export default function AdminFormacionVirtual() {
     };
 
     return (
-        <div className="p-6 max-w-[96rem] mx-auto">
+        <div className={activeTab === 'control' ? 'p-3 sm:p-4 max-w-full mx-auto' : 'p-6 max-w-[96rem] mx-auto'}>
             <div className="flex justify-between items-center mb-8">
                 <div>
                     <h1 className="text-3xl font-black text-slate-800">Administración de SCHOOL SSOMA</h1>
@@ -1980,73 +1990,76 @@ export default function AdminFormacionVirtual() {
                 ];
 
                 const totalMatrixCols =
-                    4 + groupDefs.reduce((acc, g) => acc + Math.max(1, g.courses.length), 0);
+                    5 + groupDefs.reduce((acc, g) => acc + Math.max(1, g.courses.length), 0);
 
                 return (
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-6">
-                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden p-4">
+                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 gap-3">
                         <div>
                             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                                 <ClipboardCheck className="w-6 h-6 text-indigo-600" />
                                 Control de Capacitaciones del Personal
                             </h2>
                             <p className="text-xs text-slate-500 mt-1">
-                                Matriz por curso: <span className="font-bold text-emerald-700">✓ Aprobado</span> · <span className="font-bold text-rose-700">✕ Pendiente</span> · <span className="font-bold text-slate-500">N/A No aplica al puesto</span>.
+                                Matriz por curso: <span className="font-bold text-emerald-700">✓ Aprobado</span> · <span className="font-bold text-rose-700">✕ Pendiente</span> · <span className="font-bold text-slate-500">N/A No aplica</span>
+                                {sctrLatestPeriod ? <> · <span className="font-bold text-indigo-700">SCTR vigente: {sctrLatestPeriod}</span></> : null}
                             </p>
                         </div>
                         <button
                             onClick={exportControlToExcel}
-                            className="bg-emerald-600 text-white px-4 py-2.5 rounded-lg font-bold hover:bg-emerald-700 inline-flex items-center gap-2 text-sm shadow-sm"
+                            className="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 inline-flex items-center gap-2 text-xs shadow-sm"
                         >
                             <Download className="w-4 h-4" /> Exportar Control (.xlsx)
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal (SCTR + Portal)</p>
-                            <p className="text-2xl font-black text-slate-800 mt-1">{personnelControlList.length}</p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                {personnelControlList.filter((p) => p.hasEnteredPortal).length} ingresaron al portal
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                            <p className="text-[11px] font-bold uppercase text-slate-500">Total Personal (SCTR + Portal)</p>
+                            <p className="text-2xl font-black text-slate-800 mt-0.5">{personnelControlList.length}</p>
+                            <p className="text-[11px] text-slate-500">
+                                <span className="text-emerald-700 font-bold">{personnelControlList.filter((p) => p.isActiveInSctr).length} activos</span> · {personnelControlList.filter((p) => !p.isActiveInSctr).length} de baja
                             </p>
                         </div>
-                        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-indigo-700">Con Inducción</p>
-                            <p className="text-2xl font-black text-indigo-900 mt-1">
+                        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                            <p className="text-[11px] font-bold uppercase text-indigo-700">Con Inducción</p>
+                            <p className="text-2xl font-black text-indigo-900 mt-0.5">
                                 {personnelControlList.filter((p) => p.induccionCount > 0).length}
                             </p>
                         </div>
-                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-emerald-700">Capacitación Obligatoria</p>
-                            <p className="text-2xl font-black text-emerald-900 mt-1">
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                            <p className="text-[11px] font-bold uppercase text-emerald-700">Capacitación Obligatoria</p>
+                            <p className="text-2xl font-black text-emerald-900 mt-0.5">
                                 {personnelControlList.filter((p) => p.obligatoriaCount > 0).length}
                             </p>
                         </div>
-                        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-rose-700">Sin Ingresar al Portal</p>
-                            <p className="text-2xl font-black text-rose-900 mt-1">
+                        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                            <p className="text-[11px] font-bold uppercase text-rose-700">Sin Ingresar al Portal</p>
+                            <p className="text-2xl font-black text-rose-900 mt-0.5">
                                 {personnelControlList.filter((p) => !p.hasEnteredPortal).length}
                             </p>
-                            <p className="text-[11px] text-rose-600 mt-0.5">Pendientes de registrar cargo</p>
+                            <p className="text-[11px] text-rose-600">Pendientes de registrar cargo</p>
                         </div>
                     </div>
 
-                    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 mb-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             {[
                                 { key: 'all', label: 'Todos' },
+                                { key: 'activos', label: 'Activos' },
+                                { key: 'baja', label: 'De baja' },
                                 { key: 'sin_ingreso', label: 'Sin ingresar (SCTR)' },
                                 { key: 'pendientes', label: 'Con pendientes' },
                                 { key: 'induccion', label: 'Inducción' },
-                                { key: 'obligatoria', label: 'Capacitación Obligatoria' },
-                                { key: 'comite', label: 'Subcomité / Vigía' },
+                                { key: 'obligatoria', label: 'Obligatoria' },
+                                { key: 'comite', label: 'Subcomité' },
                                 { key: 'brigadistas', label: 'Brigadistas' },
-                                { key: 'conduccion', label: 'Conducción Segura' },
+                                { key: 'conduccion', label: 'Conducción' },
                             ].map((opt) => (
                                 <button
                                     key={opt.key}
                                     onClick={() => setControlFilter(opt.key as any)}
-                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                                         controlFilter === opt.key
                                             ? 'bg-indigo-600 text-white shadow-sm'
                                             : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
@@ -2056,54 +2069,46 @@ export default function AdminFormacionVirtual() {
                                 </button>
                             ))}
                         </div>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <div className="flex items-center gap-2 text-[11px] font-bold">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                    <Check className="w-3 h-3" /> Aprobó
-                                </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300">
-                                    <X className="w-3 h-3" /> Pendiente
-                                </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-slate-500 border border-slate-300">
-                                    N/A
-                                </span>
-                            </div>
-                            <div className="relative md:w-64">
-                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="relative md:w-56">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                                 <input
                                     type="text"
                                     value={controlSearch}
                                     onChange={(e) => setControlSearch(e.target.value)}
-                                    placeholder="Buscar por DNI, nombre o puesto..."
-                                    className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                    placeholder="Buscar DNI, nombre, estado..."
+                                    className="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
                             </div>
                         </div>
                     </div>
 
-                    <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                        <table className="w-full text-left border-collapse">
+                    <div className="w-full overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full table-fixed text-left border-collapse">
                             <thead>
                                 <tr>
-                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 whitespace-nowrap">
+                                    <th rowSpan={2} className="w-[66px] px-1.5 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
                                         DNI
                                     </th>
-                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 min-w-[200px]">
+                                    <th rowSpan={2} className="w-[14%] px-2 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
                                         Apellidos y Nombres
                                     </th>
-                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-100 text-slate-700 border-b border-r border-slate-300 min-w-[150px]">
+                                    <th rowSpan={2} className="w-[9%] px-1.5 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300">
                                         Puesto / Área
+                                    </th>
+                                    <th rowSpan={2} className="w-[62px] px-1 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-100 text-slate-700 border-b border-r border-slate-300 text-center">
+                                        Actualidad
                                     </th>
                                     {groupDefs.map((g) => (
                                         <th
                                             key={g.key}
                                             colSpan={Math.max(1, g.courses.length)}
-                                            className={`p-2.5 text-center font-black text-xs uppercase tracking-wider border-b border-r border-slate-300 ${g.headerBg}`}
+                                            className={`px-1 py-1.5 text-center font-black text-[9px] uppercase tracking-tight leading-tight border-b border-r border-slate-300 ${g.headerBg}`}
                                         >
                                             {g.label}
                                         </th>
                                     ))}
-                                    <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-800 text-white border-b border-slate-300 text-center whitespace-nowrap">
+                                    <th rowSpan={2} className="w-[52px] px-1 py-2 font-bold text-[10px] uppercase tracking-tight bg-slate-800 text-white border-b border-slate-300 text-center">
                                         Avance
                                     </th>
                                 </tr>
@@ -2113,7 +2118,7 @@ export default function AdminFormacionVirtual() {
                                             g.courses.map((course: any) => (
                                                 <th
                                                     key={course.id}
-                                                    className={`p-2 text-center font-bold text-[11px] leading-tight border-b border-r border-slate-300 min-w-[105px] max-w-[140px] ${g.subBg}`}
+                                                    className={`px-1 py-1.5 text-center font-bold text-[9px] leading-[1.15] border-b border-r border-slate-300 break-words ${g.subBg}`}
                                                     title={`${course.title} (${course.category || 'Todos'})`}
                                                 >
                                                     {course.title}
@@ -2122,7 +2127,7 @@ export default function AdminFormacionVirtual() {
                                         ) : (
                                             <th
                                                 key={`${g.key}-empty`}
-                                                className={`p-2 text-center font-medium text-[11px] italic border-b border-r border-slate-300 min-w-[95px] ${g.subBg} opacity-75`}
+                                                className={`px-1 py-1.5 text-center font-medium text-[9px] italic border-b border-r border-slate-300 ${g.subBg} opacity-75`}
                                             >
                                                 Sin cursos
                                             </th>
@@ -2132,20 +2137,31 @@ export default function AdminFormacionVirtual() {
                             </thead>
                             <tbody>
                                 {filteredControlList.map((p) => (
-                                    <tr key={p.key} className="border-b border-slate-200 hover:bg-slate-50">
-                                        <td className="p-3 text-xs font-bold text-slate-700 border-r border-slate-200 whitespace-nowrap">
+                                    <tr key={p.key} className={`border-b border-slate-200 hover:bg-slate-50 ${!p.isActiveInSctr ? 'bg-slate-50/60' : ''}`}>
+                                        <td className="px-1.5 py-2 text-[10px] font-bold text-slate-700 border-r border-slate-200 whitespace-nowrap">
                                             {p.dni}
                                         </td>
-                                        <td className="p-3 text-xs font-bold text-slate-800 border-r border-slate-200">
+                                        <td className="px-2 py-2 text-[10px] font-bold text-slate-800 border-r border-slate-200 leading-tight break-words">
                                             {p.name}
                                         </td>
-                                        <td className="p-3 text-xs text-slate-600 border-r border-slate-200">
+                                        <td className="px-1.5 py-2 text-[10px] text-slate-600 border-r border-slate-200 leading-tight break-words">
                                             {p.position.includes('Sin especificar') ? (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
-                                                    {p.position}
+                                                <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 leading-tight">
+                                                    Sin especificar
                                                 </span>
                                             ) : (
                                                 <span className="font-medium text-slate-700">{p.position}</span>
+                                            )}
+                                        </td>
+                                        <td className="px-1 py-2 text-center border-r border-slate-200 align-middle">
+                                            {p.isActiveInSctr ? (
+                                                <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
+                                                    Activo
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-slate-200 text-slate-600 border border-slate-300 whitespace-nowrap">
+                                                    De baja
+                                                </span>
                                             )}
                                         </td>
                                         {groupDefs.map((g) =>
@@ -2155,30 +2171,30 @@ export default function AdminFormacionVirtual() {
                                                     return (
                                                         <td
                                                             key={`${p.key}-${course.id}`}
-                                                            className="p-2 text-center border-r border-slate-200 align-middle"
+                                                            className="px-0.5 py-1.5 text-center border-r border-slate-200 align-middle"
                                                         >
                                                             {cell.status === 'passed' ? (
                                                                 <div
                                                                     className="inline-flex flex-col items-center justify-center"
                                                                     title={`Aprobado el ${cell.info?.date} — Nota: ${cell.info?.score}/20`}
                                                                 >
-                                                                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500 text-white shadow-sm">
-                                                                        <Check className="w-4 h-4 stroke-[3]" />
+                                                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-500 text-white shadow-sm">
+                                                                        <Check className="w-3 h-3 stroke-[3]" />
                                                                     </span>
-                                                                    <span className="text-[10px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
+                                                                    <span className="text-[8px] font-semibold text-emerald-700 mt-0.5 leading-none">
                                                                         {cell.info?.date}
                                                                     </span>
                                                                 </div>
                                                             ) : cell.status === 'pending' ? (
                                                                 <span
-                                                                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500 text-white shadow-sm"
+                                                                    className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500 text-white shadow-sm"
                                                                     title={`Pendiente: ${course.title}`}
                                                                 >
-                                                                    <X className="w-4 h-4 stroke-[3]" />
+                                                                    <X className="w-3 h-3 stroke-[3]" />
                                                                 </span>
                                                             ) : (
                                                                 <span
-                                                                    className="inline-flex items-center justify-center px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-400 text-[11px] font-bold"
+                                                                    className="inline-flex items-center justify-center px-1 h-5 rounded bg-white border border-slate-200 text-slate-400 text-[9px] font-bold"
                                                                     title={`No aplica para el puesto ${p.position}`}
                                                                 >
                                                                     N/A
@@ -2190,13 +2206,13 @@ export default function AdminFormacionVirtual() {
                                             ) : (
                                                 <td
                                                     key={`${p.key}-${g.key}-empty`}
-                                                    className="p-2 text-center border-r border-slate-200"
+                                                    className="px-0.5 py-1.5 text-center border-r border-slate-200"
                                                 >
-                                                    <span className="text-[11px] text-slate-300">-</span>
+                                                    <span className="text-[10px] text-slate-300">-</span>
                                                 </td>
                                             )
                                         )}
-                                        <td className="p-3 text-center whitespace-nowrap">
+                                        <td className="px-1 py-1.5 text-center whitespace-nowrap">
                                             {(() => {
                                                 const prog = getWorkerProgress(p);
                                                 const badgeCls =
@@ -2207,10 +2223,10 @@ export default function AdminFormacionVirtual() {
                                                             : 'bg-rose-100 text-rose-800 border-rose-300';
                                                 return (
                                                     <div className="inline-flex flex-col items-center gap-0.5">
-                                                        <span className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full border text-xs font-black ${badgeCls}`}>
+                                                        <span className={`inline-flex items-center justify-center px-1.5 py-0.5 rounded-full border text-[10px] font-black ${badgeCls}`}>
                                                             {prog.pct}%
                                                         </span>
-                                                        <span className="text-[10px] font-bold text-slate-500">
+                                                        <span className="text-[9px] font-bold text-slate-500">
                                                             {prog.passed}/{prog.applicable}
                                                         </span>
                                                     </div>
