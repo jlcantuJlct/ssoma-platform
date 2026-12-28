@@ -23,7 +23,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/school-512.png?v=18",
+      "src": "/icons/school-maskable-512.png?v=22",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
