@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const REFERENCIAS_CACHE = 'referencias-imagenes';
-const APP_CACHE         = 'app-cache-v22';
+const APP_CACHE         = 'app-cache-v23';
 
 // Rutas esenciales para navegación offline inmediata
 const PRECACHE_URLS = [

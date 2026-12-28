@@ -75,15 +75,11 @@ export default function PlatformInstallPrompt() {
         const isStandMode =
             window.matchMedia("(display-mode: standalone)").matches ||
             (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+        const isSavedInstalled = localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
 
-        // Solo ocultamos si REALMENTE se abrió desde su propio ícono instalado de Plataforma SSOMA
-        const openedInsideOwnPwa = isStandMode && isPwaSource;
-        const openedInsideAnotherPwa = isStandMode && !isPwaSource;
-        if (openedInsideAnotherPwa) {
-            setIsInAppBrowser(true);
-        }
-
-        setIsStandalone(openedInsideOwnPwa);
+        // Si ya está instalado (modo app, ?source=pwa o marcado como instalado), no volver a molestar
+        const alreadyInstalled = isStandMode || isPwaSource || isSavedInstalled;
+        setIsStandalone(alreadyInstalled);
 
         const existingPrompt =
             (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt ||
@@ -121,10 +117,10 @@ export default function PlatformInstallPrompt() {
         window.addEventListener("beforeinstallprompt", handleBeforeInstall);
         window.addEventListener("appinstalled", handleAppInstalled);
 
-        // 3. Mostrar automáticamente en celulares si NO se abrió desde su propio ícono instalado
+        // 3. Mostrar automáticamente en celulares solo si NO está instalado ni fue descartado
         let timer: ReturnType<typeof setTimeout> | undefined;
         const wasDismissed = sessionStorage.getItem(DISMISSED_SESSION_KEY) === "1";
-        if (mobileDetected && !openedInsideOwnPwa && !wasDismissed) {
+        if (mobileDetected && !alreadyInstalled && !wasDismissed) {
             timer = setTimeout(() => {
                 setShowModal(true);
             }, 600);
@@ -198,24 +194,7 @@ export default function PlatformInstallPrompt() {
 
     return (
         <>
-            {/* Botón flotante discreto en celulares si cerró el modal */}
-            {!isStandalone && !showModal && (
-                <button
-                    type="button"
-                    onClick={() => {
-                        setInstallSuccess(false);
-                        setShowManualSteps(false);
-                        setShowModal(true);
-                    }}
-                    className="fixed bottom-4 left-4 z-40 flex items-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-sky-300 text-xs font-bold px-3.5 py-2.5 rounded-full shadow-lg shadow-sky-950/50 border border-sky-400/40 transition-all cursor-pointer"
-                    title="Agregar Plataforma SSOMA a la pantalla de tu celular"
-                >
-                    <Smartphone className="w-4 h-4 shrink-0 text-sky-400" />
-                    <span>Instalar SSOMA</span>
-                </button>
-            )}
-
-            {/* Modal interactivo para instalar Plataforma SSOMA */}
+            {/* Modal interactivo para instalar Plataforma SSOMA (sin botón flotante estorboso; siempre accesible desde el menú QR/Instalar) */}
             {showModal && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
                     <div className="w-full max-w-md bg-slate-900 rounded-3xl shadow-2xl border border-sky-500/40 overflow-hidden relative">
@@ -371,10 +350,10 @@ export default function PlatformInstallPrompt() {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={handleDismiss}
+                                        onClick={handleMarkInstalledManually}
                                         className="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition-colors cursor-pointer"
                                     >
-                                        Ahora no, continuar
+                                        Ya lo tengo instalado (no volver a mostrar)
                                     </button>
                                 </div>
                             )}
