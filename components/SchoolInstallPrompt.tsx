@@ -43,7 +43,7 @@ export default function SchoolInstallPrompt() {
                 manifestTag.rel = "manifest";
                 document.head.appendChild(manifestTag);
             }
-            manifestTag.href = "/manifest-school.json?v=18";
+            manifestTag.href = "/manifest-school.json?v=20";
 
             let appleIconTag = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
             if (!appleIconTag) {
@@ -75,7 +75,14 @@ export default function SchoolInstallPrompt() {
             (window.navigator as unknown as { standalone?: boolean }).standalone === true;
         const isSavedInstalled = localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
 
-        const alreadyInstalled = isStandMode || isPwaSource || isSavedInstalled;
+        // Si se abrió por QR/enlace dentro de otra PWA del mismo dominio (ej. Plataforma SSOMA con scope antiguo),
+        // NO ocultamos el instalador: mostramos guía para abrir en Chrome e instalar School SSOMA por separado.
+        const openedInsideAnotherPwa = isStandMode && !isPwaSource && !isSavedInstalled;
+        if (openedInsideAnotherPwa) {
+            setIsInAppBrowser(true);
+        }
+
+        const alreadyInstalled = isPwaSource || isSavedInstalled || (isStandMode && !openedInsideAnotherPwa);
         setIsStandalone(alreadyInstalled);
 
         // Recuperar evento si ya fue capturado antes de montar el componente

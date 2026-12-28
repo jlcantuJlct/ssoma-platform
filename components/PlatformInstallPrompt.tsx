@@ -49,7 +49,7 @@ export default function PlatformInstallPrompt() {
                 manifestTag.rel = "manifest";
                 document.head.appendChild(manifestTag);
             }
-            manifestTag.href = "/manifest-platform.json?v=16";
+            manifestTag.href = "/manifest-platform.json?v=20";
 
             let appleIconTag = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
             if (!appleIconTag) {

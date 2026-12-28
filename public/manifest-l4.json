@@ -4,7 +4,7 @@
   "short_name": "TOP L4",
   "description": "Tarjeta de Observación Preventiva - Longitudinal Tramo 4",
   "start_url": "/public/reporte-ac?workspace=Longitudinal%20tramo%204&source=pwa",
-  "scope": "/",
+  "scope": "/public/reporte-ac",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#020617",

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   applicationName: "SSOMA Platform",
   keywords: ["SSOMA", "Seguridad", "Salud Ocupacional", "Medio Ambiente", "Gestión de Riesgos", "SCSST", "Dashboard"],
   robots: "index, follow",
-  manifest: "/manifest-platform.json?v=16",
+  manifest: "/manifest-platform.json?v=20",
   icons: {
     icon: [{ url: "/icon-192.png?v=16", type: "image/png" }],
     shortcut: "/icon-192.png?v=16",

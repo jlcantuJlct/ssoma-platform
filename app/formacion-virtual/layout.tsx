@@ -5,7 +5,7 @@ export const metadata: Metadata = {
     title: "School SSOMA | Formación Virtual",
     description: "Plataforma de Formación y Capacitación Virtual SSOMA",
     applicationName: "School SSOMA",
-    manifest: "/manifest-school.json?v=18",
+    manifest: "/manifest-school.json?v=20",
     appleWebApp: {
         title: "School SSOMA",
         statusBarStyle: "black-translucent",

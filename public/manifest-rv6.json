@@ -4,7 +4,7 @@
   "short_name": "TOP RV6",
   "description": "Tarjeta de Observación Preventiva - Red Vial 6",
   "start_url": "/public/reporte-ac?workspace=Red%20Vial%206&source=pwa",
-  "scope": "/",
+  "scope": "/public/reporte-ac",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#020617",
