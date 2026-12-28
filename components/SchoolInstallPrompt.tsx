@@ -35,31 +35,18 @@ export default function SchoolInstallPrompt() {
     useEffect(() => {
         if (typeof window === "undefined") return;
 
-        // 1. Asegurar que el manifest y los iconos apunten exclusivamente a School SSOMA
+        // 1. Asegurar que el manifest apunte a School SSOMA SIN mutar innecesariamente el href
+        // (cambiar href después de cargar cancela beforeinstallprompt en Chrome Android)
         try {
             let manifestTag = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
             if (!manifestTag) {
                 manifestTag = document.createElement("link");
                 manifestTag.rel = "manifest";
+                manifestTag.href = "/manifest-school.json?v=21";
                 document.head.appendChild(manifestTag);
+            } else if (!manifestTag.href.includes("/manifest-school.json")) {
+                manifestTag.href = "/manifest-school.json?v=21";
             }
-            manifestTag.href = "/manifest-school.json?v=21";
-
-            let appleIconTag = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
-            if (!appleIconTag) {
-                appleIconTag = document.createElement("link");
-                appleIconTag.rel = "apple-touch-icon";
-                document.head.appendChild(appleIconTag);
-            }
-            appleIconTag.href = "/icons/school-192.png?v=21";
-
-            let iconTag = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
-            if (!iconTag) {
-                iconTag = document.createElement("link");
-                iconTag.rel = "icon";
-                document.head.appendChild(iconTag);
-            }
-            iconTag.href = "/icons/school-192.png?v=21";
         } catch {
             // Ignorar errores de manipulación del head
         }

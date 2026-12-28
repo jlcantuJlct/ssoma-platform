@@ -5,16 +5,16 @@ export const metadata: Metadata = {
     title: "School SSOMA | Formación Virtual",
     description: "Plataforma de Formación y Capacitación Virtual SSOMA",
     applicationName: "School SSOMA",
-    manifest: "/manifest-school.json?v=20",
+    manifest: "/manifest-school.json?v=21",
     appleWebApp: {
         title: "School SSOMA",
         statusBarStyle: "black-translucent",
         capable: true,
     },
     icons: {
-        icon: [{ url: "/icons/school-192.png?v=18", type: "image/png" }],
-        shortcut: "/icons/school-192.png?v=18",
-        apple: "/icons/school-192.png?v=18",
+        icon: [{ url: "/icons/school-192.png?v=21", type: "image/png" }],
+        shortcut: "/icons/school-192.png?v=21",
+        apple: "/icons/school-192.png?v=21",
     },
     openGraph: {
         title: "School SSOMA | Formación Virtual",
