@@ -75,10 +75,15 @@ export default function PlatformInstallPrompt() {
         const isStandMode =
             window.matchMedia("(display-mode: standalone)").matches ||
             (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-        const isSavedInstalled = localStorage.getItem(INSTALLED_STORAGE_KEY) === "true";
 
-        const alreadyInstalled = isStandMode || isPwaSource || isSavedInstalled;
-        setIsStandalone(alreadyInstalled);
+        // Solo ocultamos si REALMENTE se abrió desde su propio ícono instalado de Plataforma SSOMA
+        const openedInsideOwnPwa = isStandMode && isPwaSource;
+        const openedInsideAnotherPwa = isStandMode && !isPwaSource;
+        if (openedInsideAnotherPwa) {
+            setIsInAppBrowser(true);
+        }
+
+        setIsStandalone(openedInsideOwnPwa);
 
         const existingPrompt =
             (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt ||
@@ -116,13 +121,13 @@ export default function PlatformInstallPrompt() {
         window.addEventListener("beforeinstallprompt", handleBeforeInstall);
         window.addEventListener("appinstalled", handleAppInstalled);
 
-        // 3. Mostrar automáticamente en celulares si aún no está instalado ni fue descartado en esta sesión
+        // 3. Mostrar automáticamente en celulares si NO se abrió desde su propio ícono instalado
         let timer: ReturnType<typeof setTimeout> | undefined;
         const wasDismissed = sessionStorage.getItem(DISMISSED_SESSION_KEY) === "1";
-        if (mobileDetected && !alreadyInstalled && !wasDismissed) {
+        if (mobileDetected && !openedInsideOwnPwa && !wasDismissed) {
             timer = setTimeout(() => {
                 setShowModal(true);
-            }, 700);
+            }, 600);
         }
 
         return () => {
@@ -162,6 +167,12 @@ export default function PlatformInstallPrompt() {
             (typeof window !== "undefined"
                 ? (window as unknown as { __platformPwaPrompt?: BeforeInstallPromptEvent }).__platformPwaPrompt
                 : null);
+
+        if (!promptEvent && isInAppBrowser && /Android/i.test(navigator.userAgent || "") && typeof window !== "undefined") {
+            const targetHostPath = `${window.location.host}/dashboard`;
+            window.location.href = `intent://${targetHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+            return;
+        }
 
         if (promptEvent) {
             setInstalling(true);

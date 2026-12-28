@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { QrCode, Copy, Check, Download, Smartphone, Monitor, X, ExternalLink } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -117,9 +118,9 @@ export default function PlatformQrModal() {
                 </span>
             </button>
 
-            {open && (
+            {open && typeof document !== "undefined" && createPortal(
                 <div
-                    className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
                     onClick={() => setOpen(false)}
                 >
                     <div
@@ -141,18 +142,18 @@ export default function PlatformQrModal() {
                                 <img
                                     src="/icon-192.png?v=16"
                                     alt="Plataforma SSOMA"
-                                    className="w-12 h-12 rounded-xl border border-sky-400/40 shadow-lg"
+                                    className="w-14 h-14 rounded-2xl border border-sky-400/40 shadow-lg shrink-0"
                                 />
                                 <div className="text-left">
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-sky-400">
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-sky-400 block">
                                         Acceso Oficial
                                     </span>
-                                    <h3 className="text-lg font-black text-white leading-tight">
+                                    <h3 className="text-xl font-black text-white leading-tight">
                                         Plataforma SSOMA
                                     </h3>
                                 </div>
                             </div>
-                            <p className="text-xs text-slate-300">
+                            <p className="text-xs text-slate-300 mt-1">
                                 Escanea el QR, copia el enlace o instala el ícono directo en tu celular o computadora.
                             </p>
                         </div>
@@ -170,13 +171,13 @@ export default function PlatformQrModal() {
 
                             {/* Enlace directo + Copiar */}
                             <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-mono text-sky-300 truncate select-all pl-1">
+                                <span className="text-xs font-mono text-sky-300 truncate select-all pl-1.5">
                                     {PLATFORM_URL}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={handleCopyLink}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black shrink-0 transition-colors cursor-pointer ${
+                                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black shrink-0 transition-colors cursor-pointer ${
                                         copied
                                             ? "bg-emerald-600 text-white"
                                             : "bg-sky-600 hover:bg-sky-500 text-white"
@@ -187,30 +188,32 @@ export default function PlatformQrModal() {
                                 </button>
                             </div>
 
-                            {/* Acciones principales */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {/* Acciones principales — perfectamente ordenadas y alineadas */}
+                            <div className="flex flex-col gap-2.5">
                                 <button
                                     type="button"
                                     onClick={handleInstallApp}
                                     disabled={installing}
-                                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition-all cursor-pointer"
+                                    className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-sky-500/20 transition-all cursor-pointer whitespace-nowrap"
                                 >
                                     <Smartphone className="w-4 h-4 shrink-0" />
-                                    <Monitor className="w-4 h-4 shrink-0 -ml-1" />
-                                    {installing
-                                        ? "Instalando..."
-                                        : canInstallNative
-                                            ? "Instalar Ahora"
-                                            : "Instalar en PC / Móvil"}
+                                    <Monitor className="w-4 h-4 shrink-0" />
+                                    <span>
+                                        {installing
+                                            ? "Instalando..."
+                                            : canInstallNative
+                                                ? "Instalar en PC / Celular"
+                                                : "Instalar en PC / Celular"}
+                                    </span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={handleDownloadQr}
-                                    className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                    className="w-full py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                                 >
-                                    <Download className="w-4 h-4 text-sky-400" />
-                                    Descargar QR PNG
+                                    <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                                    <span>Descargar QR PNG</span>
                                 </button>
                             </div>
 
@@ -225,15 +228,16 @@ export default function PlatformQrModal() {
                                     href={PLATFORM_URL}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-sky-300 transition-colors"
+                                    className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-sky-300 transition-colors"
                                 >
-                                    <ExternalLink className="w-3 h-3" />
+                                    <ExternalLink className="w-3.5 h-3.5" />
                                     Abrir enlace en nueva pestaña
                                 </a>
                             </div>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </>
     );
