@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { Calculator, ShieldCheck } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Calculator } from "lucide-react";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { Activity } from "@/lib/types";
+import { useAuth } from "@/lib/auth";
 
 interface AnalyticsClientProps {
     activities: Activity[];
 }
 
 export default function AnalyticsClient({ activities }: AnalyticsClientProps) {
-    const [selectedYear, setSelectedYear] = useState(2026);
+    const { activeYear, switchYear } = useAuth();
+    const [selectedYear, setSelectedYear] = useState(activeYear || 2026);
+
+    useEffect(() => {
+        if (activeYear) setSelectedYear(activeYear);
+    }, [activeYear]);
 
     return (
         <div className="space-y-6">
@@ -24,7 +30,7 @@ export default function AnalyticsClient({ activities }: AnalyticsClientProps) {
                         <h1 className="text-3xl font-black text-white tracking-tighter mb-1 flex items-center gap-3 uppercase">
                             Centro de Control <span className="text-emerald-500">HHC</span>
                         </h1>
-                        <p className="text-slate-400 font-medium">Rastro de Índices y Gestión de Formación</p>
+                        <p className="text-slate-400 font-medium">Rastro de Índices y Gestión de Formación — Año {selectedYear}</p>
                     </div>
                 </div>
                 <div className="flex gap-2 bg-slate-950/50 p-1 rounded-xl border border-slate-800 items-center">
@@ -32,7 +38,13 @@ export default function AnalyticsClient({ activities }: AnalyticsClientProps) {
                         <span>AÑO</span>
                         <select
                             value={selectedYear}
-                            onChange={(e) => setSelectedYear(Number(e.target.value))}
+                            onChange={(e) => {
+                                const yr = Number(e.target.value);
+                                setSelectedYear(yr);
+                                if (yr >= 2026 && yr <= 2028) {
+                                    switchYear?.(yr);
+                                }
+                            }}
                             className="bg-transparent border-none text-emerald-400 font-black focus:ring-0 outline-none cursor-pointer appearance-none p-0"
                         >
                             {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map(y => (

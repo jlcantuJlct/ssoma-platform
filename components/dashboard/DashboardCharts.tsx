@@ -304,19 +304,19 @@ export function DashboardCharts({
                     progRes, inspRes, hhcRes, evRes, pmaRes, 
                     atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes
                 ] = await Promise.all([
-                    fetch('/api/annual-program').then(r => r.json()).catch(() => ({ programData: {} })),
-                    fetch('/api/inspections').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/hhc-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/evidence-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/pma-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/ats-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/petar-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/desvio-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/simulacro-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/brigadista-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/risstma-records').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/training-program').then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch('/api/reporte-ac-records').then(r => r.json()).catch(() => ({ records: [] }))
+                    fetch(`/api/annual-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ programData: {} })),
+                    fetch(`/api/inspections?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/hhc-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/evidence-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/pma-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/ats-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/petar-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/desvio-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/simulacro-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/brigadista-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/risstma-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/training-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/reporte-ac-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] }))
                 ]);
 
                 setProgramData(progRes.programData || {});
@@ -349,7 +349,7 @@ export function DashboardCharts({
             }
         };
         loadAllRecords();
-    }, []);
+    }, [currentYear]);
 
     // --- HHC DRAFT LOGIC ---
     const [newHHC, setNewHHC] = useState({
@@ -678,6 +678,19 @@ export function DashboardCharts({
     // --- STATE FOR NEW HHC INDEX LOGIC ---
     
     const [hhcMonthFilter, setHhcMonthFilter] = useState<number>(new Date().getMonth());
+
+    // Al cambiar a un año futuro en planificación (ej. 2027), iniciar automáticamente en Enero (mes 0)
+    useEffect(() => {
+        const nowYear = new Date().getFullYear();
+        if (currentYear > nowYear) {
+            setProgramMonthFilter(0);
+            setHhcMonthFilter(0);
+        } else if (currentYear === nowYear) {
+            const curMonth = new Date().getMonth();
+            setProgramMonthFilter(curMonth);
+            setHhcMonthFilter(curMonth);
+        }
+    }, [currentYear]);
     
     // Store manually input HHT, Empleados, Obreros per month "YYYY-M" -> value
     const [monthlyHHTInputs, setMonthlyHHTInputs] = useState<Record<string, number>>({});
@@ -1903,7 +1916,7 @@ export function DashboardCharts({
 
                                 if (res.ok) {
                                     // Reload to ensure sync
-                                    const verify = await fetch('/api/training-program');
+                                    const verify = await fetch(`/api/training-program?year=${currentYear}`);
                                     const vData = await verify.json();
                                     if (vData.success) {
                                         setTrainingProgram(vData.records);
@@ -3774,7 +3787,7 @@ export function DashboardCharts({
                                 <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-3xl w-full max-w-[calc(100vw-2rem)] md:max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
                                     <div className="p-6 border-b border-slate-700">
                                         <div className="flex justify-between items-start md:items-center">
-                                            <h3 className="text-lg md:text-xl font-black text-white pr-4">📅 Programa Mensual de Capacitaciones</h3>
+                                            <h3 className="text-lg md:text-xl font-black text-white pr-4">📅 Programa Mensual de Capacitaciones — <span className="text-emerald-400">{currentYear}</span></h3>
                                             <button
                                                 onClick={() => setShowProgramModal(false)}
                                                 className="text-slate-400 hover:text-white transition-colors"
@@ -3856,7 +3869,23 @@ export function DashboardCharts({
                                                     <button
                                                         onClick={() => {
                                                             if (newProgram.date && newProgram.tema) {
-                                                                setTrainingProgram([...trainingProgram, newProgram].sort((a, b) => a.date.localeCompare(b.date)));
+                                                                (async () => {
+                                                                    try {
+                                                                        const res = await fetch('/api/training-program', {
+                                                                            method: 'POST',
+                                                                            headers: { 'Content-Type': 'application/json' },
+                                                                            body: JSON.stringify({ action: 'create', data: newProgram, userName: user?.name || 'Admin' })
+                                                                        });
+                                                                        const resData = await res.json();
+                                                                        const savedItem = resData.success && resData.id ? { ...newProgram, id: resData.id } : { ...newProgram };
+                                                                        setTrainingProgram(prev => [...prev, savedItem].sort((a, b) => a.date.localeCompare(b.date)));
+                                                                        const addedDate = new Date(newProgram.date + 'T12:00:00');
+                                                                        if (!isNaN(addedDate.getTime())) setProgramMonthFilter(addedDate.getMonth());
+                                                                    } catch (err) {
+                                                                        console.error('Error guardando actividad programada:', err);
+                                                                        setTrainingProgram(prev => [...prev, newProgram].sort((a, b) => a.date.localeCompare(b.date)));
+                                                                    }
+                                                                })();
                                                                 setNewProgram({ date: '', tema: '', area: 'seguridad', tipo: 'capacitacion' });
                                                             }
                                                         }}
@@ -3939,7 +3968,7 @@ export function DashboardCharts({
                                                         onChange={(e) => setProgramMonthFilter(Number(e.target.value))}
                                                         className="bg-slate-900 border border-slate-600 text-[10px] text-white rounded px-2 py-1 outline-none focus:border-blue-500"
                                                     >
-                                                        {MONTHS.map((m, i) => <option key={i} value={i}>{m.toUpperCase()}</option>)}
+                                                        {MONTHS.map((m, i) => <option key={i} value={i}>{m.toUpperCase()} {currentYear}</option>)}
                                                     </select>
 
                                                     {isDeveloper && (
@@ -3994,6 +4023,13 @@ export function DashboardCharts({
                                                                                 onClick={() => {
                                                                                     // TODO: Implement single delete API if needed
                                                                                     // For now local delete:
+                                                                                    if (prog.id) {
+                                                                                        fetch('/api/training-program', {
+                                                                                            method: 'POST',
+                                                                                            headers: { 'Content-Type': 'application/json' },
+                                                                                            body: JSON.stringify({ action: 'delete', id: prog.id, userName: user?.name || 'Admin' })
+                                                                                        }).catch(err => console.error('Error deleting program item:', err));
+                                                                                    }
                                                                                     setTrainingProgram(prev => prev.filter(p => p !== prog));
                                                                                 }}
                                                                                 className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded text-red-400 transition-opacity"

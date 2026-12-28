@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { logActivity } from '@/app/actions';
-import { getRequestWorkspace } from '@/lib/workspace';
+import { getRequestWorkspace, filterRecordsByRequestYear } from '@/lib/workspace';
 
 // Crear tabla si no existe
 async function ensureTable() {
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
         await ensureTable();
         const workspace = getRequestWorkspace(req);
         const records = await db.fetchAll('SELECT * FROM training_program WHERE workspace = ? ORDER BY date ASC', [workspace]);
-        return NextResponse.json({ success: true, records });
+        return NextResponse.json({ success: true, records: filterRecordsByRequestYear(records, req) });
     } catch (error: any) {
         console.error('Error fetching training program:', error);
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
