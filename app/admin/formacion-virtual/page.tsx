@@ -32,7 +32,7 @@ export default function AdminFormacionVirtual() {
     const [sctrWorkers, setSctrWorkers] = useState<Array<{ dni: string; name: string; active?: boolean }>>([]);
     const [sctrLatestPeriod, setSctrLatestPeriod] = useState<string>('');
     const [controlSearch, setControlSearch] = useState<string>('');
-    const [controlFilter, setControlFilter] = useState<'all' | 'activos' | 'baja' | 'pendientes' | 'sin_ingreso' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
+    const [controlFilter, setControlFilter] = useState<'all' | 'activos' | 'nuevos' | 'baja' | 'pendientes' | 'sin_ingreso' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
 
     // Declaraciones Juradas (Consentimientos) State
     const [consentSearch, setConsentSearch] = useState<string>('');
@@ -641,15 +641,24 @@ export default function AdminFormacionVirtual() {
     };
 
     // Regla de negocio:
-    // - Si está ACTIVO en el SCTR del mes vigente -> siempre figura.
-    // - Si está DE BAJA (ya no está en el SCTR vigente) -> solo figura si aprobó al menos 1 curso; si no tiene cursos, se excluye.
+    // - ACTIVO (en el SCTR del mes vigente) -> siempre figura.
+    // - NUEVO (ingresó al portal, aún no figura en SCTR) -> siempre figura como "Nuevo" hasta que entre al SCTR del mes siguiente.
+    // - DE BAJA (estuvo en SCTR anterior y ya no está en el vigente) -> solo figura si aprobó al menos 1 curso.
     const personnelControlList = Array.from(personnelControlMap.values())
-        .filter((p) => p.isActiveInSctr || p.passedByTitle.size > 0)
+        .filter((p) => p.isActiveInSctr || !p.fromSctr || p.passedByTitle.size > 0)
         .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
+    const getActualidadStatus = (p: { fromSctr: boolean; isActiveInSctr: boolean }): 'activo' | 'nuevo' | 'baja' => {
+        if (p.isActiveInSctr) return 'activo';
+        if (!p.fromSctr) return 'nuevo';
+        return 'baja';
+    };
+
     const filteredControlList = personnelControlList.filter((p) => {
-        if (controlFilter === 'activos' && !p.isActiveInSctr) return false;
-        if (controlFilter === 'baja' && p.isActiveInSctr) return false;
+        const actStatus = getActualidadStatus(p);
+        if (controlFilter === 'activos' && actStatus !== 'activo') return false;
+        if (controlFilter === 'nuevos' && actStatus !== 'nuevo') return false;
+        if (controlFilter === 'baja' && actStatus !== 'baja') return false;
         if (controlFilter === 'sin_ingreso' && p.hasEnteredPortal) return false;
         if (controlFilter === 'pendientes') {
             const prog = getWorkerProgress(p);
@@ -665,7 +674,8 @@ export default function AdminFormacionVirtual() {
             const matchDni = p.dni.toLowerCase().includes(q);
             const matchName = p.name.toLowerCase().includes(q);
             const matchPos = p.position.toLowerCase().includes(q);
-            const matchStatus = (p.isActiveInSctr ? 'activo' : 'de baja inactivo').includes(q);
+            const statusText = actStatus === 'activo' ? 'activo' : actStatus === 'nuevo' ? 'nuevo ingreso' : 'de baja inactivo';
+            const matchStatus = statusText.includes(q);
             if (!matchDni && !matchName && !matchPos && !matchStatus) return false;
         }
         return true;
@@ -678,11 +688,12 @@ export default function AdminFormacionVirtual() {
         }
         const rows = filteredControlList.map((p) => {
             const prog = getWorkerProgress(p);
+            const actStatus = getActualidadStatus(p);
             const row: Record<string, any> = {
                 'DNI': p.dni,
                 'Apellidos y Nombres': p.name,
                 'Puesto / Área': p.position,
-                'Actualidad (SCTR)': p.isActiveInSctr ? 'ACTIVO' : 'DE BAJA',
+                'Actualidad (SCTR)': actStatus === 'activo' ? 'ACTIVO' : actStatus === 'nuevo' ? 'NUEVO INGRESO' : 'DE BAJA',
                 'Estado Portal': p.hasEnteredPortal ? 'Ingresó al Portal' : 'Pendiente de Ingreso (SCTR)',
             };
             allMatrixCourses.forEach((course) => {
@@ -2050,6 +2061,7 @@ export default function AdminFormacionVirtual() {
                             {[
                                 { key: 'all', label: 'Todos' },
                                 { key: 'activos', label: 'Activos' },
+                                { key: 'nuevos', label: 'Nuevos' },
                                 { key: 'baja', label: 'De baja' },
                                 { key: 'sin_ingreso', label: 'Sin ingresar (SCTR)' },
                                 { key: 'pendientes', label: 'Con pendientes' },
@@ -2157,9 +2169,16 @@ export default function AdminFormacionVirtual() {
                                             )}
                                         </td>
                                         <td className="px-1 py-2 text-center border-r border-slate-200 align-middle">
-                                            {p.isActiveInSctr ? (
+                                            {getActualidadStatus(p) === 'activo' ? (
                                                 <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
                                                     Activo
+                                                </span>
+                                            ) : getActualidadStatus(p) === 'nuevo' ? (
+                                                <span
+                                                    className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-sky-100 text-sky-800 border border-sky-300 whitespace-nowrap"
+                                                    title="Personal nuevo en el portal (aún no figura en el SCTR del mes vigente)"
+                                                >
+                                                    Nuevo
                                                 </span>
                                             ) : (
                                                 <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-slate-200 text-slate-600 border border-slate-300 whitespace-nowrap">
