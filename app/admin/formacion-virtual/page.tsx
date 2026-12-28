@@ -640,9 +640,12 @@ export default function AdminFormacionVirtual() {
         return { passed, applicable, pct };
     };
 
-    const personnelControlList = Array.from(personnelControlMap.values()).sort((a, b) =>
-        a.name.localeCompare(b.name, 'es')
-    );
+    // Regla de negocio:
+    // - Si está ACTIVO en el SCTR del mes vigente -> siempre figura.
+    // - Si está DE BAJA (ya no está en el SCTR vigente) -> solo figura si aprobó al menos 1 curso; si no tiene cursos, se excluye.
+    const personnelControlList = Array.from(personnelControlMap.values())
+        .filter((p) => p.isActiveInSctr || p.passedByTitle.size > 0)
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
     const filteredControlList = personnelControlList.filter((p) => {
         if (controlFilter === 'activos' && !p.isActiveInSctr) return false;
