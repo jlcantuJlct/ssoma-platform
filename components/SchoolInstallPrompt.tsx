@@ -79,8 +79,10 @@ export default function SchoolInstallPrompt() {
 
         setIsStandalone(openedInsideSchoolPwa);
 
-        // Recuperar evento si ya fue capturado antes de montar el componente
-        const existingPrompt = (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt;
+        // Recuperar evento si ya fue capturado en <head> antes de montar React
+        const existingPrompt =
+            (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt ||
+            (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt;
         if (existingPrompt) {
             setDeferredPrompt(existingPrompt);
         }
@@ -88,14 +90,21 @@ export default function SchoolInstallPrompt() {
         const handleBeforeInstall = (e: Event) => {
             e.preventDefault();
             const promptEvent = e as BeforeInstallPromptEvent;
+            (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt = promptEvent;
             (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt = promptEvent;
             setDeferredPrompt(promptEvent);
+        };
+
+        const handlePromptReady = () => {
+            const p = (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt;
+            if (p) setDeferredPrompt(p);
         };
 
         const handleAppInstalled = () => {
             try {
                 localStorage.setItem(INSTALLED_STORAGE_KEY, "true");
             } catch {}
+            (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent | null }).__pwaDeferredPrompt = null;
             setDeferredPrompt(null);
             setIsStandalone(true);
             setInstallSuccess(true);
@@ -106,6 +115,7 @@ export default function SchoolInstallPrompt() {
         };
 
         window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+        window.addEventListener("pwa-prompt-ready", handlePromptReady);
         window.addEventListener("appinstalled", handleAppInstalled);
 
         // 4. Mostrar modal automáticamente al entrar a /formacion-virtual si NO está abierto desde su propio ícono instalado
@@ -120,6 +130,7 @@ export default function SchoolInstallPrompt() {
         return () => {
             if (timer) clearTimeout(timer);
             window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+            window.removeEventListener("pwa-prompt-ready", handlePromptReady);
             window.removeEventListener("appinstalled", handleAppInstalled);
         };
     }, [pathname]);
@@ -145,11 +156,24 @@ export default function SchoolInstallPrompt() {
     };
 
     const handleInstallClick = async () => {
-        const promptEvent =
+        const getPrompt = () =>
             deferredPrompt ||
             (typeof window !== "undefined"
-                ? (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt
+                ? (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt ||
+                  (window as unknown as { __schoolPwaPrompt?: BeforeInstallPromptEvent }).__schoolPwaPrompt
                 : null);
+
+        let promptEvent = getPrompt();
+
+        // Si el navegador todavía está activando el Service Worker, esperamos hasta 2.5s a que llegue beforeinstallprompt
+        if (!promptEvent && !isIOS && !isInAppBrowser) {
+            setInstalling(true);
+            for (let i = 0; i < 10; i++) {
+                await new Promise((r) => setTimeout(r, 250));
+                promptEvent = getPrompt();
+                if (promptEvent) break;
+            }
+        }
 
         if (promptEvent) {
             setInstalling(true);
@@ -160,6 +184,7 @@ export default function SchoolInstallPrompt() {
                     try {
                         localStorage.setItem(INSTALLED_STORAGE_KEY, "true");
                     } catch {}
+                    (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent | null }).__pwaDeferredPrompt = null;
                     setDeferredPrompt(null);
                     setIsStandalone(true);
                     setInstallSuccess(true);
@@ -176,7 +201,8 @@ export default function SchoolInstallPrompt() {
             }
         }
 
-        // Si el navegador no soporta prompt nativo (iOS Safari, navegador interno de WhatsApp, etc.),
+        setInstalling(false);
+        // Si el navegador no soporta prompt nativo (iOS Safari, navegador interno, etc.),
         // mostramos los pasos visuales claros para agregar el acceso directo en 2 toques.
         setShowManualSteps(true);
     };
@@ -320,7 +346,7 @@ export default function SchoolInstallPrompt() {
                                                 </span>
                                                 <p className="leading-relaxed">
                                                     Toca el menú de <strong>3 puntos</strong>{" "}
-                                                    <MoreVertical className="w-3.5 h-3.5 inline text-indigo-700 -mt-0.5" /> en la esquina superior derecha del navegador.
+                                                    <MoreVertical className="w-3.5 h-3.5 inline text-indigo-700 -mt-0.5" /> del navegador (en la esquina superior o inferior derecha).
                                                 </p>
                                             </div>
                                             <div className="flex items-start gap-2.5">

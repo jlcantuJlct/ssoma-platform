@@ -80,7 +80,9 @@ export default function PlatformInstallPrompt() {
         const alreadyInstalled = isStandMode || isPwaSource || isSavedInstalled;
         setIsStandalone(alreadyInstalled);
 
-        const existingPrompt = (window as unknown as { __platformPwaPrompt?: BeforeInstallPromptEvent }).__platformPwaPrompt;
+        const existingPrompt =
+            (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt ||
+            (window as unknown as { __platformPwaPrompt?: BeforeInstallPromptEvent }).__platformPwaPrompt;
         if (existingPrompt) {
             setDeferredPrompt(existingPrompt);
         }
@@ -88,8 +90,14 @@ export default function PlatformInstallPrompt() {
         const handleBeforeInstall = (e: Event) => {
             e.preventDefault();
             const promptEvent = e as BeforeInstallPromptEvent;
+            (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt = promptEvent;
             (window as unknown as { __platformPwaPrompt?: BeforeInstallPromptEvent }).__platformPwaPrompt = promptEvent;
             setDeferredPrompt(promptEvent);
+        };
+
+        const handlePromptReady = () => {
+            const p = (window as unknown as { __pwaDeferredPrompt?: BeforeInstallPromptEvent }).__pwaDeferredPrompt;
+            if (p) setDeferredPrompt(p);
         };
 
         const handleAppInstalled = () => {

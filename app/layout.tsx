@@ -56,6 +56,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" className="dark">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaDeferredPrompt=e;window.dispatchEvent(new Event('pwa-prompt-ready'));});`,
+          }}
+        />
+      </head>
       <body className={`${inter.className} min-h-screen bg-background flex`}>
         <Providers>
           <ServiceWorkerRegister />
