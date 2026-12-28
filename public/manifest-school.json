@@ -1,9 +1,9 @@
 {
-  "id": "/formacion-virtual",
+  "id": "/formacion-virtual?public=1",
   "name": "School SSOMA",
   "short_name": "School SSOMA",
   "description": "Plataforma de Formación y Capacitación Virtual SSOMA",
-  "start_url": "/formacion-virtual?source=pwa",
+  "start_url": "/formacion-virtual?public=1&source=pwa",
   "scope": "/formacion-virtual",
   "display": "standalone",
   "orientation": "portrait",

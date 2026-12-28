@@ -223,7 +223,7 @@ export default function SchoolInstallPrompt() {
                         {/* Cabecera visual */}
                         <div className="bg-gradient-to-br from-indigo-700 via-indigo-800 to-indigo-950 px-6 pt-7 pb-6 text-center">
                             <img
-                                src="/icons/school-192.png"
+                                src="/icons/school-192.png?v=19"
                                 alt="Icono School SSOMA"
                                 className="w-20 h-20 rounded-2xl shadow-xl border-2 border-white/30 mx-auto mb-3 animate-icon-float"
                             />
@@ -248,6 +248,9 @@ export default function SchoolInstallPrompt() {
                                     </p>
                                     <p className="text-emerald-700 text-xs">
                                         Ya encontrarás el ícono de <strong>School SSOMA</strong> en la pantalla de tu celular.
+                                    </p>
+                                    <p className="text-[11px] text-slate-600 bg-white/80 rounded-xl p-2 border border-emerald-200">
+                                        ¿Usas <strong>Xiaomi / Redmi / Poco</strong> y no ves el ícono? Activa en <em>Ajustes → Aplicaciones → Chrome → Otros permisos → Accesos directos de pantalla de inicio → Permitir siempre</em>.
                                     </p>
                                     <button
                                         type="button"
