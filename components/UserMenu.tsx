@@ -324,7 +324,13 @@ export default function UserMenu() {
         });
     };
 
-    if (!user) return null;
+    if (
+        !user ||
+        pathname?.startsWith('/formacion-virtual') ||
+        pathname?.startsWith('/public') ||
+        pathname?.startsWith('/licencia') ||
+        pathname === '/login'
+    ) return null;
 
     // Helper to pick a distinct colorful gradient based on name
     const getAvatarColor = (name: string) => {
