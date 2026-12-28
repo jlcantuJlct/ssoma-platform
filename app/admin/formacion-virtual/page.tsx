@@ -29,8 +29,9 @@ export default function AdminFormacionVirtual() {
     const [selectedTrainingId, setSelectedTrainingId] = useState<number | null>(null);
 
     // Control de Capacitaciones State
+    const [sctrWorkers, setSctrWorkers] = useState<Array<{ dni: string; name: string }>>([]);
     const [controlSearch, setControlSearch] = useState<string>('');
-    const [controlFilter, setControlFilter] = useState<'all' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
+    const [controlFilter, setControlFilter] = useState<'all' | 'pendientes' | 'sin_ingreso' | 'induccion' | 'obligatoria' | 'comite' | 'brigadistas' | 'conduccion'>('all');
 
     // Declaraciones Juradas (Consentimientos) State
     const [consentSearch, setConsentSearch] = useState<string>('');
@@ -113,13 +114,24 @@ export default function AdminFormacionVirtual() {
     const fetchControlData = async () => {
         setLoading(true);
         try {
-            const [resT, resR] = await Promise.all([
+            const [resT, resR, resReg, resSctr] = await Promise.all([
                 fetch("/api/virtual-training"),
                 fetch("/api/virtual-training/results"),
+                fetch("/api/virtual-training/registrations"),
+                fetch("/api/sctr-names"),
             ]);
-            const [dataT, dataR] = await Promise.all([resT.json(), resR.json()]);
+            const [dataT, dataR, dataReg, dataSctr] = await Promise.all([
+                resT.json(),
+                resR.json(),
+                resReg.json(),
+                resSctr.json(),
+            ]);
             if (dataT.success) setTrainings(dataT.trainings || []);
             if (dataR.success) setResults(dataR.results || []);
+            if (dataReg.success) setRegistrations(dataReg.registrations || []);
+            if (dataSctr.success && Array.isArray(dataSctr.workers)) {
+                setSctrWorkers(dataSctr.workers);
+            }
         } catch (error) {
             console.error(error);
         }
@@ -423,11 +435,19 @@ export default function AdminFormacionVirtual() {
         ...matrixGroups.conduccion,
     ];
 
+    const stripDniFromName = (rawName: string, dniVal?: string): string => {
+        let out = String(rawName || '').trim();
+        if (dniVal && dniVal !== '-') {
+            out = out.replace(new RegExp(`^${dniVal}\\s*[-–:]?\\s*`, 'i'), '');
+        }
+        return out.replace(/^\d{7,12}\s*[-–:]\s*/, '').replace(/\s+/g, ' ').trim().toUpperCase();
+    };
+
     const doesCourseApplyToWorker = (course: any, workerPosition: string): boolean => {
         const rawCat = String(course?.category || 'Todos').trim();
         if (!rawCat || rawCat.toLowerCase().includes('todos')) return true;
         const pos = String(workerPosition || '').trim().toLowerCase();
-        if (!pos || pos === '-') return false;
+        if (!pos || pos === '-' || pos.includes('sin especificar')) return false;
         const cats = rawCat.split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
         return cats.some((c) => pos.includes(c) || c.includes(pos));
     };
@@ -437,6 +457,8 @@ export default function AdminFormacionVirtual() {
         dni: string;
         name: string;
         position: string;
+        fromSctr: boolean;
+        hasEnteredPortal: boolean;
         passedByTrainingId: Map<number, { title: string; date: string; score: number }>;
         passedByTitle: Map<string, { title: string; date: string; score: number }>;
         induccionCount: number;
@@ -447,18 +469,85 @@ export default function AdminFormacionVirtual() {
         lastDate: string;
     }>();
 
-    results.forEach((r) => {
-        const cleanDni = String(r.user_dni || '').trim();
-        const cleanName = String(r.user_name || '').trim().toUpperCase();
+    // 1. Precargar toda la relación de personal vigente del SCTR (DNI + Apellidos y Nombres)
+    sctrWorkers.forEach((w) => {
+        const cleanDni = String(w.dni || '').trim();
+        const cleanName = stripDniFromName(w.name, cleanDni);
         const key = cleanDni || cleanName;
         if (!key) return;
-
         if (!personnelControlMap.has(key)) {
             personnelControlMap.set(key, {
                 key,
                 dni: cleanDni || '-',
                 name: cleanName || '-',
-                position: r.user_position || '-',
+                position: 'Sin especificar (SCTR)',
+                fromSctr: true,
+                hasEnteredPortal: false,
+                passedByTrainingId: new Map(),
+                passedByTitle: new Map(),
+                induccionCount: 0,
+                obligatoriaCount: 0,
+                comiteCount: 0,
+                brigadistasCount: 0,
+                conduccionCount: 0,
+                lastDate: '',
+            });
+        }
+    });
+
+    // 2. Cruzar con los registros del portal de formación (actualiza cargo/puesto apenas ingresan)
+    registrations.forEach((reg) => {
+        const cleanDni = String(reg.user_dni || '').trim();
+        const cleanName = stripDniFromName(reg.user_name, cleanDni);
+        const key = cleanDni || cleanName;
+        if (!key) return;
+
+        const regPos = String(reg.user_position || reg.role || '').trim();
+        if (!personnelControlMap.has(key)) {
+            personnelControlMap.set(key, {
+                key,
+                dni: cleanDni || '-',
+                name: cleanName || '-',
+                position: regPos || 'Sin especificar',
+                fromSctr: false,
+                hasEnteredPortal: true,
+                passedByTrainingId: new Map(),
+                passedByTitle: new Map(),
+                induccionCount: 0,
+                obligatoriaCount: 0,
+                comiteCount: 0,
+                brigadistasCount: 0,
+                conduccionCount: 0,
+                lastDate: reg.created_at || '',
+            });
+        } else {
+            const entry = personnelControlMap.get(key)!;
+            entry.hasEnteredPortal = true;
+            if (regPos && (!entry.position || entry.position === '-' || entry.position.includes('Sin especificar'))) {
+                entry.position = regPos;
+            }
+            if (cleanName && (!entry.name || entry.name === '-')) {
+                entry.name = cleanName;
+            }
+        }
+    });
+
+    // 3. Cruzar con los resultados de evaluaciones (marca aprobados con fecha y nota)
+    results.forEach((r) => {
+        const cleanDni = String(r.user_dni || '').trim();
+        const cleanName = stripDniFromName(r.user_name, cleanDni);
+        const key = cleanDni || cleanName;
+        if (!key) return;
+
+        const resPos = String(r.user_position || '').trim();
+        if (!personnelControlMap.has(key)) {
+            personnelControlMap.set(key, {
+                key,
+                dni: cleanDni || '-',
+                name: cleanName || '-',
+                position: resPos || 'Sin especificar',
+                fromSctr: false,
+                hasEnteredPortal: true,
                 passedByTrainingId: new Map(),
                 passedByTitle: new Map(),
                 induccionCount: 0,
@@ -470,8 +559,9 @@ export default function AdminFormacionVirtual() {
             });
         }
         const entry = personnelControlMap.get(key)!;
-        if ((!entry.position || entry.position === '-') && r.user_position) {
-            entry.position = r.user_position;
+        entry.hasEnteredPortal = true;
+        if (resPos && (!entry.position || entry.position === '-' || entry.position.includes('Sin especificar'))) {
+            entry.position = resPos;
         }
         if (r.created_at && (!entry.lastDate || new Date(r.created_at) > new Date(entry.lastDate))) {
             entry.lastDate = r.created_at;
@@ -524,11 +614,36 @@ export default function AdminFormacionVirtual() {
         return { status: 'pending' };
     };
 
+    const getWorkerProgress = (worker: {
+        position: string;
+        passedByTrainingId: Map<number, { title: string; date: string; score: number }>;
+        passedByTitle: Map<string, { title: string; date: string; score: number }>;
+    }) => {
+        let applicable = 0;
+        let passed = 0;
+        allMatrixCourses.forEach((course) => {
+            const st = getWorkerCourseStatus(worker, course);
+            if (st.status === 'passed') {
+                applicable += 1;
+                passed += 1;
+            } else if (st.status === 'pending') {
+                applicable += 1;
+            }
+        });
+        const pct = applicable > 0 ? Math.round((passed / applicable) * 100) : 0;
+        return { passed, applicable, pct };
+    };
+
     const personnelControlList = Array.from(personnelControlMap.values()).sort((a, b) =>
         a.name.localeCompare(b.name, 'es')
     );
 
     const filteredControlList = personnelControlList.filter((p) => {
+        if (controlFilter === 'sin_ingreso' && p.hasEnteredPortal) return false;
+        if (controlFilter === 'pendientes') {
+            const prog = getWorkerProgress(p);
+            if (prog.applicable === 0 || prog.passed >= prog.applicable) return false;
+        }
         if (controlFilter === 'induccion' && p.induccionCount === 0) return false;
         if (controlFilter === 'obligatoria' && p.obligatoriaCount === 0) return false;
         if (controlFilter === 'comite' && p.comiteCount === 0) return false;
@@ -550,10 +665,12 @@ export default function AdminFormacionVirtual() {
             return;
         }
         const rows = filteredControlList.map((p) => {
+            const prog = getWorkerProgress(p);
             const row: Record<string, any> = {
                 'DNI': p.dni,
                 'Apellidos y Nombres': p.name,
                 'Puesto / Área': p.position,
+                'Estado Portal': p.hasEnteredPortal ? 'Ingresó al Portal' : 'Pendiente de Ingreso (SCTR)',
             };
             allMatrixCourses.forEach((course) => {
                 const st = getWorkerCourseStatus(p, course);
@@ -564,7 +681,8 @@ export default function AdminFormacionVirtual() {
                             ? 'N/A'
                             : 'PENDIENTE';
             });
-            row['Total Aprobadas'] = p.passedByTitle.size;
+            row['Aprobadas / Aplicables'] = `${prog.passed}/${prog.applicable}`;
+            row['% Avance'] = `${prog.pct}%`;
             return row;
         });
         const ws = XLSX.utils.json_to_sheet(rows);
@@ -1886,8 +2004,11 @@ export default function AdminFormacionVirtual() {
 
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal Evaluado</p>
+                            <p className="text-xs font-bold uppercase text-slate-500">Total Personal (SCTR + Portal)</p>
                             <p className="text-2xl font-black text-slate-800 mt-1">{personnelControlList.length}</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                                {personnelControlList.filter((p) => p.hasEnteredPortal).length} ingresaron al portal
+                            </p>
                         </div>
                         <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
                             <p className="text-xs font-bold uppercase text-indigo-700">Con Inducción</p>
@@ -1901,11 +2022,12 @@ export default function AdminFormacionVirtual() {
                                 {personnelControlList.filter((p) => p.obligatoriaCount > 0).length}
                             </p>
                         </div>
-                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                            <p className="text-xs font-bold uppercase text-amber-700">Subcomité / Vigía</p>
-                            <p className="text-2xl font-black text-amber-900 mt-1">
-                                {personnelControlList.filter((p) => p.comiteCount > 0).length}
+                        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+                            <p className="text-xs font-bold uppercase text-rose-700">Sin Ingresar al Portal</p>
+                            <p className="text-2xl font-black text-rose-900 mt-1">
+                                {personnelControlList.filter((p) => !p.hasEnteredPortal).length}
                             </p>
+                            <p className="text-[11px] text-rose-600 mt-0.5">Pendientes de registrar cargo</p>
                         </div>
                     </div>
 
@@ -1913,6 +2035,8 @@ export default function AdminFormacionVirtual() {
                         <div className="flex flex-wrap items-center gap-2">
                             {[
                                 { key: 'all', label: 'Todos' },
+                                { key: 'sin_ingreso', label: 'Sin ingresar (SCTR)' },
+                                { key: 'pendientes', label: 'Con pendientes' },
                                 { key: 'induccion', label: 'Inducción' },
                                 { key: 'obligatoria', label: 'Capacitación Obligatoria' },
                                 { key: 'comite', label: 'Subcomité / Vigía' },
@@ -1980,7 +2104,7 @@ export default function AdminFormacionVirtual() {
                                         </th>
                                     ))}
                                     <th rowSpan={2} className="p-3 font-bold text-xs uppercase tracking-wider bg-slate-800 text-white border-b border-slate-300 text-center whitespace-nowrap">
-                                        Total
+                                        Avance
                                     </th>
                                 </tr>
                                 <tr>
@@ -2016,7 +2140,13 @@ export default function AdminFormacionVirtual() {
                                             {p.name}
                                         </td>
                                         <td className="p-3 text-xs text-slate-600 border-r border-slate-200">
-                                            {p.position}
+                                            {p.position.includes('Sin especificar') ? (
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                                                    {p.position}
+                                                </span>
+                                            ) : (
+                                                <span className="font-medium text-slate-700">{p.position}</span>
+                                            )}
                                         </td>
                                         {groupDefs.map((g) =>
                                             g.courses.length > 0 ? (
@@ -2067,9 +2197,25 @@ export default function AdminFormacionVirtual() {
                                             )
                                         )}
                                         <td className="p-3 text-center whitespace-nowrap">
-                                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-black">
-                                                {p.passedByTitle.size}
-                                            </span>
+                                            {(() => {
+                                                const prog = getWorkerProgress(p);
+                                                const badgeCls =
+                                                    prog.pct === 100
+                                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                                        : prog.pct > 0
+                                                            ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                                            : 'bg-rose-100 text-rose-800 border-rose-300';
+                                                return (
+                                                    <div className="inline-flex flex-col items-center gap-0.5">
+                                                        <span className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full border text-xs font-black ${badgeCls}`}>
+                                                            {prog.pct}%
+                                                        </span>
+                                                        <span className="text-[10px] font-bold text-slate-500">
+                                                            {prog.passed}/{prog.applicable}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })()}
                                         </td>
                                     </tr>
                                 ))}
