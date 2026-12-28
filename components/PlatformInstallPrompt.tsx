@@ -168,12 +168,6 @@ export default function PlatformInstallPrompt() {
                 ? (window as unknown as { __platformPwaPrompt?: BeforeInstallPromptEvent }).__platformPwaPrompt
                 : null);
 
-        if (!promptEvent && isInAppBrowser && /Android/i.test(navigator.userAgent || "") && typeof window !== "undefined") {
-            const targetHostPath = `${window.location.host}/dashboard`;
-            window.location.href = `intent://${targetHostPath}#Intent;scheme=https;package=com.android.chrome;end`;
-            return;
-        }
-
         if (promptEvent) {
             setInstalling(true);
             try {
@@ -223,7 +217,7 @@ export default function PlatformInstallPrompt() {
 
             {/* Modal interactivo para instalar Plataforma SSOMA */}
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
                     <div className="w-full max-w-md bg-slate-900 rounded-3xl shadow-2xl border border-sky-500/40 overflow-hidden relative">
                         <button
                             type="button"
