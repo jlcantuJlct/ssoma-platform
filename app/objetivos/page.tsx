@@ -199,7 +199,16 @@ export default function ObjetivosPage() {
                     const respVal = colResp !== -1 ? String(row[colResp] || '').trim() : 'Jefe de SSOMA';
                     const indVal = colInd !== -1 ? String(row[colInd] || '').trim() : 'Cumplimiento de objetivos';
                     const formVal = colForm !== -1 ? String(row[colForm] || '').trim() : '% = (Ejecutado / Programado) * 100';
-                    const metaVal = colMeta !== -1 ? String(row[colMeta] || '').trim() : '100%';
+                    const rawMeta = colMeta !== -1 ? row[colMeta] : '100%';
+                    let metaVal = '100%';
+                    if (rawMeta !== undefined && rawMeta !== null && String(rawMeta).trim() !== '') {
+                        const numMeta = typeof rawMeta === 'number' ? rawMeta : (/^0?\.\d+$|^1(\.0+)?$/.test(String(rawMeta).trim()) ? Number(String(rawMeta).trim()) : NaN);
+                        if (!isNaN(numMeta) && numMeta > 0 && numMeta <= 1) {
+                            metaVal = `${Math.round(numMeta * 100)}%`;
+                        } else {
+                            metaVal = String(rawMeta).trim();
+                        }
+                    }
                     const frecVal = colFrec !== -1 ? String(row[colFrec] || '').trim() : 'Mensual';
                     const estVal = colEst !== -1 ? String(row[colEst] || '').trim() : '';
 
