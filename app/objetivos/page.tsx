@@ -59,6 +59,8 @@ export interface ObjetivoEstrategicoItem {
     meta: string;
     frecuencia: string;
     estrategia_acciones: string;
+    seguimiento_mensual?: string;
+    seguimiento_anual?: string;
     matchedProgramId?: string; // id de coincidencia con el Programa Anual (ej: obj1, obj2, obj3, etc.)
 }
 
@@ -176,7 +178,7 @@ export default function ObjetivosPage() {
 
                 const headers: string[] = (rawRows[headerRowIdx] || []).map((h: any) => String(h || '').trim().toLowerCase());
 
-                // Mapear índices de las 8 columnas oficiales
+                // Mapear índices de las columnas oficiales (8 base + Seguimiento Mensual y Anual)
                 const colObj = headers.findIndex(h => h.includes('objetivo'));
                 const colPers = headers.findIndex(h => h.includes('perspectiva') || h.includes('casa'));
                 const colResp = headers.findIndex(h => h.includes('responsable'));
@@ -185,6 +187,18 @@ export default function ObjetivosPage() {
                 const colMeta = headers.findIndex(h => h.includes('meta'));
                 const colFrec = headers.findIndex(h => h.includes('frecuencia') || h.includes('periodicidad'));
                 const colEst = headers.findIndex(h => h.includes('estrategia') || h.includes('acciones'));
+                const colSegMen = headers.findIndex(h => h.includes('seguimiento') && h.includes('mensual'));
+                const colSegAnu = headers.findIndex(h => h.includes('seguimiento') && h.includes('anual'));
+
+                const formatPctOrText = (val: any, fallback = ''): string => {
+                    if (val === undefined || val === null || String(val).trim() === '') return fallback;
+                    const str = String(val).trim();
+                    const num = typeof val === 'number' ? val : (/^0(\.\d+)?$|^1(\.0+)?$/.test(str) ? Number(str) : NaN);
+                    if (!isNaN(num) && num >= 0 && num <= 1) {
+                        return `${Math.round(num * 100)}%`;
+                    }
+                    return str;
+                };
 
                 const parsedList: ObjetivoEstrategicoItem[] = [];
 
@@ -193,24 +207,20 @@ export default function ObjetivosPage() {
                     if (!row || row.length === 0) continue;
 
                     const objVal = colObj !== -1 ? String(row[colObj] || '').trim() : String(row[0] || '').trim();
-                    if (!objVal || objVal.toLowerCase().includes('fecha de') || objVal.length < 5) continue;
+                    const objLower = objVal.toLowerCase();
+                    // Detener si llegamos a una tabla inferior de cálculo automático o resumen
+                    if (objLower.includes('cálculo automático') || objLower.includes('calculo automatico') || objLower.includes('promedio global')) break;
+                    if (!objVal || objLower.includes('fecha de') || objVal.length < 5) continue;
 
                     const persVal = colPers !== -1 ? String(row[colPers] || '').trim() : '';
                     const respVal = colResp !== -1 ? String(row[colResp] || '').trim() : 'Jefe de SSOMA';
                     const indVal = colInd !== -1 ? String(row[colInd] || '').trim() : 'Cumplimiento de objetivos';
                     const formVal = colForm !== -1 ? String(row[colForm] || '').trim() : '% = (Ejecutado / Programado) * 100';
-                    const rawMeta = colMeta !== -1 ? row[colMeta] : '100%';
-                    let metaVal = '100%';
-                    if (rawMeta !== undefined && rawMeta !== null && String(rawMeta).trim() !== '') {
-                        const numMeta = typeof rawMeta === 'number' ? rawMeta : (/^0?\.\d+$|^1(\.0+)?$/.test(String(rawMeta).trim()) ? Number(String(rawMeta).trim()) : NaN);
-                        if (!isNaN(numMeta) && numMeta > 0 && numMeta <= 1) {
-                            metaVal = `${Math.round(numMeta * 100)}%`;
-                        } else {
-                            metaVal = String(rawMeta).trim();
-                        }
-                    }
+                    const metaVal = formatPctOrText(colMeta !== -1 ? row[colMeta] : '100%', '100%');
                     const frecVal = colFrec !== -1 ? String(row[colFrec] || '').trim() : 'Mensual';
                     const estVal = colEst !== -1 ? String(row[colEst] || '').trim() : '';
+                    const segMenVal = colSegMen !== -1 ? formatPctOrText(row[colSegMen], '') : '';
+                    const segAnuVal = colSegAnu !== -1 ? formatPctOrText(row[colSegAnu], '') : '';
 
                     const matchedId = matchWithProgram(objVal, persVal, indVal);
 
@@ -225,6 +235,8 @@ export default function ObjetivosPage() {
                         meta: metaVal,
                         frecuencia: frecVal,
                         estrategia_acciones: estVal,
+                        seguimiento_mensual: segMenVal,
+                        seguimiento_anual: segAnuVal,
                         matchedProgramId: matchedId
                     });
                 }
@@ -294,7 +306,9 @@ export default function ObjetivosPage() {
             "FÓRMULA",
             "META",
             "FRECUENCIA",
-            "ESTRATEGIA DE ACCIONES ASOCIADAS AL OBJETIVO"
+            "ESTRATEGIA DE ACCIONES ASOCIADAS AL OBJETIVO",
+            "SEGUIMIENTO MENSUAL",
+            "SEGUIMIENTO ANUAL"
         ];
 
         const dataRows = objetivos.map(o => [
@@ -305,7 +319,9 @@ export default function ObjetivosPage() {
             o.formula,
             o.meta,
             o.frecuencia,
-            o.estrategia_acciones
+            o.estrategia_acciones,
+            o.seguimiento_mensual || '',
+            o.seguimiento_anual || ''
         ]);
 
         const allSheetData = [...metaRows, headerRow, ...dataRows];
@@ -320,7 +336,9 @@ export default function ObjetivosPage() {
             { wch: 45 },
             { wch: 12 },
             { wch: 15 },
-            { wch: 55 }
+            { wch: 55 },
+            { wch: 20 },
+            { wch: 20 }
         ];
 
         const wb = XLSX.utils.book_new();
@@ -536,7 +554,7 @@ export default function ObjetivosPage() {
                                 Matriz Oficial de Objetivos Estratégicos ({filteredObjetivos.length})
                             </h3>
                             <p className="text-slate-400 text-xs mt-0.5">
-                                Formato reglamentario CASA con 8 campos de gestión de SST y Medio Ambiente.
+                                Formato reglamentario CASA de gestión SST y Medio Ambiente (incluye Seguimiento Mensual y Anual).
                             </p>
                         </div>
 
@@ -600,6 +618,8 @@ export default function ObjetivosPage() {
                                     <th className="py-3.5 px-3 text-center min-w-[90px]">META</th>
                                     <th className="py-3.5 px-3 text-center min-w-[100px]">FRECUENCIA</th>
                                     <th className="py-3.5 px-3 min-w-[260px]">ESTRATEGIA DE ACCIONES ASOCIADAS AL OBJETIVO</th>
+                                    <th className="py-3.5 px-3 text-center min-w-[120px]">SEGUIMIENTO MENSUAL</th>
+                                    <th className="py-3.5 px-3 text-center min-w-[120px]">SEGUIMIENTO ANUAL</th>
                                     <th className="py-3.5 px-3 text-right min-w-[80px]">ACCIONES</th>
                                 </tr>
                             </thead>
@@ -667,6 +687,28 @@ export default function ObjetivosPage() {
                                             {/* 8. ESTRATEGIA DE ACCIONES */}
                                             <td className="py-3 px-3 text-slate-300 text-[11px] leading-relaxed">
                                                 {item.estrategia_acciones}
+                                            </td>
+
+                                            {/* 9. SEGUIMIENTO MENSUAL */}
+                                            <td className="py-3 px-3 text-center">
+                                                {item.seguimiento_mensual ? (
+                                                    <span className="inline-block px-2.5 py-1 rounded-full font-black text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                                        {item.seguimiento_mensual}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[11px] text-slate-600 font-bold">—</span>
+                                                )}
+                                            </td>
+
+                                            {/* 10. SEGUIMIENTO ANUAL */}
+                                            <td className="py-3 px-3 text-center">
+                                                {item.seguimiento_anual ? (
+                                                    <span className="inline-block px-2.5 py-1 rounded-full font-black text-xs bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                                                        {item.seguimiento_anual}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[11px] text-slate-600 font-bold">—</span>
+                                                )}
                                             </td>
 
                                             {/* ACCIONES */}
@@ -820,6 +862,29 @@ export default function ObjetivosPage() {
                                     rows={2}
                                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-white outline-none resize-none focus:border-orange-500"
                                 />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="text-slate-400 font-bold block mb-1">9. Seguimiento Mensual</label>
+                                    <input
+                                        type="text"
+                                        value={editingItem.seguimiento_mensual || ''}
+                                        onChange={e => setEditingItem({ ...editingItem, seguimiento_mensual: e.target.value })}
+                                        placeholder="Ej: 100% o En proceso"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold outline-none focus:border-sky-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-slate-400 font-bold block mb-1">10. Seguimiento Anual</label>
+                                    <input
+                                        type="text"
+                                        value={editingItem.seguimiento_anual || ''}
+                                        onChange={e => setEditingItem({ ...editingItem, seguimiento_anual: e.target.value })}
+                                        placeholder="Ej: 95% o Cumplido"
+                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold outline-none focus:border-indigo-500"
+                                    />
+                                </div>
                             </div>
                         </div>
 
