@@ -1989,7 +1989,7 @@ export default function ProgramPage() {
         const totals: Record<string, { p: number, e: number }> = {};
         OBJECTIVES.forEach(obj => {
             const s = consolidatedOverview.objSummaries[obj.id];
-            totals[obj.id] = { p: s?.totalP || 0, e: s?.totalE || 0 };
+            totals[obj.id] = { p: s?.totalP || 0, e: s?.totalFulfilled || 0 };
         });
         return totals;
     }, [consolidatedOverview]);
@@ -3322,7 +3322,12 @@ export default function ProgramPage() {
                                                                 {/* Subtexto P vs E */}
                                                                 <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono pt-1.5 border-t border-slate-800/80">
                                                                     <span>Prog: <strong className="text-white">{objSummary.totalP}</strong></span>
-                                                                    <span>Ejec: <strong style={{ color: theme.hex }}>{objSummary.totalE}</strong></span>
+                                                                    <span
+                                                                        className={objSummary.totalE > objSummary.totalFulfilled ? 'cursor-help underline decoration-dotted decoration-slate-500 underline-offset-2' : 'cursor-help'}
+                                                                        title={`Ejecutado según programa: ${objSummary.totalFulfilled} de ${objSummary.totalP} | Total real ejecutado: ${objSummary.totalE}${objSummary.totalE > objSummary.totalFulfilled ? ` (+${objSummary.totalE - objSummary.totalFulfilled} no programados)` : ''}`}
+                                                                    >
+                                                                        Ejec: <strong style={{ color: theme.hex }}>{objSummary.totalFulfilled}</strong>
+                                                                    </span>
                                                                 </div>
                                                             </div>
 
@@ -3565,8 +3570,11 @@ export default function ProgramPage() {
                                                         <div className="row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-emerald-400 bg-emerald-950/20 text-xs">
                                                             {act.totalP}
                                                         </div>
-                                                        <div className="row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20 text-xs">
-                                                            {act.totalE}
+                                                        <div
+                                                            className={`row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20 text-xs cursor-help ${act.totalE > act.totalFulfilled ? 'underline decoration-dotted decoration-blue-400/70 underline-offset-4' : ''}`}
+                                                            title={`Ejecutado según programa: ${act.totalFulfilled} de ${act.totalP} | Total real ejecutado: ${act.totalE}${act.totalE > act.totalFulfilled ? ` (+${act.totalE - act.totalFulfilled} no programado${act.totalE - act.totalFulfilled > 1 ? 's' : ''})` : ''}`}
+                                                        >
+                                                            {act.totalFulfilled}
                                                         </div>
                                                         <div className={`row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-xs ${
                                                             act.percent >= 90 ? 'text-emerald-400 bg-emerald-950/30' : act.percent >= 50 ? 'text-amber-400 bg-amber-950/30' : 'text-red-400 bg-red-950/20'
@@ -3859,7 +3867,12 @@ export default function ProgramPage() {
 
                                             {/* Annual Totals (Span 2 Rows) */}
                                             <div className="row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-emerald-400 bg-emerald-950/20">{totalP}</div>
-                                            <div className="row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20">{totalE}</div>
+                                            <div
+                                                className={`row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20 cursor-help ${totalE > fulfilled ? 'underline decoration-dotted decoration-blue-400/70 underline-offset-4' : ''}`}
+                                                title={`Ejecutado según programa: ${fulfilled} de ${totalP} | Total real ejecutado: ${totalE}${totalE > fulfilled ? ` (+${totalE - fulfilled} no programado${totalE - fulfilled > 1 ? 's' : ''})` : ''}`}
+                                            >
+                                                {fulfilled}
+                                            </div>
                                             <div className="row-span-2 font-black text-center border-r border-b border-slate-800 flex items-center justify-center text-amber-400 bg-amber-950/20">{percent}%</div>
 
                                             {/* Executed Row */}
@@ -3936,7 +3949,12 @@ export default function ProgramPage() {
                                             </div>
                                         ))}
                                         <div className="row-span-4 font-black text-center border-r border-slate-800 flex items-center justify-center text-emerald-400 bg-emerald-950/20 text-sm">{grandTotalP}</div>
-                                        <div className="row-span-4 font-black text-center border-r border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20 text-sm">{grandTotalE}</div>
+                                        <div
+                                            className={`row-span-4 font-black text-center border-r border-slate-800 flex items-center justify-center text-blue-400 bg-blue-950/20 text-sm cursor-help ${grandTotalE > grandTotalFulfilled ? 'underline decoration-dotted decoration-blue-400/70 underline-offset-4' : ''}`}
+                                            title={`Ejecutado según programa: ${grandTotalFulfilled} de ${grandTotalP} | Total real ejecutado: ${grandTotalE}${grandTotalE > grandTotalFulfilled ? ` (+${grandTotalE - grandTotalFulfilled} adicionales no programados)` : ''}`}
+                                        >
+                                            {grandTotalFulfilled}
+                                        </div>
                                         <div className="row-span-4 font-black text-center border-r border-slate-800 flex items-center justify-center text-amber-400 bg-amber-950/20 text-sm">{grandTotalP > 0 ? Math.round((grandTotalFulfilled / grandTotalP) * 100) : 0}%</div>
 
                                         {/* Total Executed Row */}

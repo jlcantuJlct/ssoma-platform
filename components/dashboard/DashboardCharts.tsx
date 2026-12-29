@@ -2106,7 +2106,8 @@ export function DashboardCharts({
             percent: percent > 100 ? 100 : percent,
             fill,
             plan: totalPlan,
-            exec: totalExec,
+            exec: totalFulfilled,
+            rawExec: totalExec,
             area
         };
     });
@@ -2248,11 +2249,14 @@ export function DashboardCharts({
                             </div>
                             <div className="flex-1 w-full relative flex items-center justify-center">
                                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                    <div className="text-center">
+                                    <div
+                                        className="text-center pointer-events-auto cursor-help"
+                                        title={`Ejecutado según programa: ${obj.exec} de ${obj.plan} | Total real ejecutado: ${obj.rawExec ?? obj.exec}${(obj.rawExec ?? obj.exec) > obj.exec ? ` (+${(obj.rawExec ?? obj.exec) - obj.exec} no programados)` : ''}`}
+                                    >
                                         <span className="text-2xl font-black text-slate-800 tracking-tighter leading-none">{obj.percent}%</span>
                                         <div className="flex items-center justify-center gap-1.5 mt-0.5">
                                             <span className="text-[9px] font-bold text-slate-400">P: {obj.plan}</span>
-                                            <span className="text-[9px] font-bold text-emerald-600">E: {obj.exec}</span>
+                                            <span className={`text-[9px] font-bold text-emerald-600 ${(obj.rawExec ?? obj.exec) > obj.exec ? 'underline decoration-dotted underline-offset-2' : ''}`}>E: {obj.exec}</span>
                                         </div>
                                     </div>
                                 </div>

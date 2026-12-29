@@ -379,8 +379,8 @@ export default function ObjetivosPage() {
 
         const dataRows = objetivos.map(o => {
             const st = o.matchedProgramId ? objectiveStatsMap[o.matchedProgramId] : undefined;
-            const segMenExport = o.seguimiento_mensual || (st ? `${st.monthly.pct}% (${st.monthly.e}/${st.monthly.p})` : '');
-            const segAnuExport = o.seguimiento_anual || (st ? `${st.annual.pct}% (${st.annual.e}/${st.annual.p})` : '');
+            const segMenExport = o.seguimiento_mensual || (st ? `${st.monthly.pct}% (${st.monthly.f}/${st.monthly.p})` : '');
+            const segAnuExport = o.seguimiento_anual || (st ? `${st.annual.pct}% (${st.annual.f}/${st.annual.p})` : '');
             return [
                 o.objetivo_estrategico,
                 o.perspectiva_casa,
@@ -438,7 +438,7 @@ export default function ObjetivosPage() {
 
     // Cálculo automático de Seguimiento Mensual y Anual por objetivo desde el Programa Anual y registros reales
     const objectiveStatsMap = useMemo(() => {
-        const map: Record<string, { monthly: { p: number; e: number; pct: number }; annual: { p: number; e: number; pct: number } }> = {};
+        const map: Record<string, { monthly: { p: number; e: number; f: number; pct: number }; annual: { p: number; e: number; f: number; pct: number } }> = {};
         for (const prog of PROGRAM_OBJECTIVES) {
             const monthlyArr = calculateObjectiveMonthlyStats(
                 prog.id,
@@ -469,8 +469,8 @@ export default function ObjetivosPage() {
             const aPct = aP > 0 ? Math.min(100, Math.round((aF / aP) * 100)) : (aE > 0 ? 100 : 0);
 
             map[prog.id] = {
-                monthly: { p: mP, e: mE, pct: mPct },
-                annual: { p: aP, e: aE, pct: aPct }
+                monthly: { p: mP, e: mE, f: mF, pct: mPct },
+                annual: { p: aP, e: aE, f: aF, pct: aPct }
             };
         }
         return map;
@@ -829,12 +829,12 @@ export default function ObjetivosPage() {
                                                         {segMenCustom}
                                                     </span>
                                                 ) : liveStats ? (
-                                                    <div className="flex flex-col items-center gap-0.5" title={`Ejecutado: ${liveStats.monthly.e} / Programado: ${liveStats.monthly.p} en ${MONTHS[selectedMonth]}`}>
+                                                    <div className="flex flex-col items-center gap-0.5 cursor-help" title={`Ejecutado según programa (${MONTHS[selectedMonth]}): ${liveStats.monthly.f} de ${liveStats.monthly.p} | Total real ejecutado: ${liveStats.monthly.e}${liveStats.monthly.e > liveStats.monthly.f ? ` (+${liveStats.monthly.e - liveStats.monthly.f} no programados)` : ''}`}>
                                                         <span className={`inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] border ${getTrackingBadgeClass(liveStats.monthly.pct, liveStats.monthly.p > 0)}`}>
                                                             {liveStats.monthly.pct}%
                                                         </span>
-                                                        <span className="text-[9px] font-mono text-slate-400">
-                                                            {liveStats.monthly.e}/{liveStats.monthly.p}
+                                                        <span className={`text-[9px] font-mono text-slate-400 ${liveStats.monthly.e > liveStats.monthly.f ? 'underline decoration-dotted decoration-slate-500 underline-offset-2' : ''}`}>
+                                                            {liveStats.monthly.f}/{liveStats.monthly.p}
                                                         </span>
                                                     </div>
                                                 ) : (
@@ -849,12 +849,12 @@ export default function ObjetivosPage() {
                                                         {segAnuCustom}
                                                     </span>
                                                 ) : liveStats ? (
-                                                    <div className="flex flex-col items-center gap-0.5" title={`Ejecutado Anual: ${liveStats.annual.e} / Programado Anual: ${liveStats.annual.p}`}>
+                                                    <div className="flex flex-col items-center gap-0.5 cursor-help" title={`Ejecutado según programa (Anual): ${liveStats.annual.f} de ${liveStats.annual.p} | Total real ejecutado: ${liveStats.annual.e}${liveStats.annual.e > liveStats.annual.f ? ` (+${liveStats.annual.e - liveStats.annual.f} no programados)` : ''}`}>
                                                         <span className={`inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] border ${getTrackingBadgeClass(liveStats.annual.pct, liveStats.annual.p > 0)}`}>
                                                             {liveStats.annual.pct}%
                                                         </span>
-                                                        <span className="text-[9px] font-mono text-slate-400">
-                                                            {liveStats.annual.e}/{liveStats.annual.p}
+                                                        <span className={`text-[9px] font-mono text-slate-400 ${liveStats.annual.e > liveStats.annual.f ? 'underline decoration-dotted decoration-slate-500 underline-offset-2' : ''}`}>
+                                                            {liveStats.annual.f}/{liveStats.annual.p}
                                                         </span>
                                                     </div>
                                                 ) : (
