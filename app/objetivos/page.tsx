@@ -34,6 +34,8 @@ import {
 import { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import Link from 'next/link';
+import { calculateObjectiveMonthlyStats } from '@/lib/program-utils';
+import { MONTHS } from '@/lib/types';
 
 // Objetivos oficiales del Programa Anual para comprobación y coincidencia (F-SIG-023 CASA)
 export const PROGRAM_OBJECTIVES = [
@@ -77,6 +79,30 @@ export default function ObjetivosPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [filterMatch, setFilterMatch] = useState<'all' | 'matched' | 'unmatched'>('all');
     const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+    const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth());
+    const [trackingData, setTrackingData] = useState<{
+        programData: Record<string, any[]>;
+        inspections: any[];
+        hhc: any[];
+        evidence: any[];
+        pma: any[];
+        ats: any[];
+        petar: any[];
+        desvio: any[];
+        simulacro: any[];
+        brigadista: any[];
+        risstma: any[];
+        reporteAc: any[];
+    }>({
+        programData: {}, inspections: [], hhc: [], evidence: [], pma: [],
+        ats: [], petar: [], desvio: [], simulacro: [], brigadista: [], risstma: [], reporteAc: []
+    });
+
+    useEffect(() => {
+        const nowYear = new Date().getFullYear();
+        if (activeYear > nowYear) setSelectedMonth(0);
+        else if (activeYear === nowYear) setSelectedMonth(new Date().getMonth());
+    }, [activeYear]);
 
     // Modal de edición / creación
     const [editingItem, setEditingItem] = useState<ObjetivoEstrategicoItem | null>(null);
@@ -107,12 +133,45 @@ export default function ObjetivosPage() {
             setIsLoading(true);
             setObjetivos([]);
             try {
-                const res = await fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
-                const data = await res.json();
-                if (!cancelled && data.success && Array.isArray(data.objetivos)) {
-                    setObjetivos(data.objetivos);
-                    setFechaActualizacion(data.fecha_actualizacion ?? '');
-                    setFechaRevision(data.fecha_revision ?? '');
+                const q = `workspace=${encodeURIComponent(activeWs)}&year=${activeYear}&_t=${Date.now()}`;
+                const [
+                    objData, progRes, inspRes, hhcRes, evRes, pmaRes,
+                    atsRes, petarRes, desvioRes, simRes, briRes, risRes, racRes
+                ] = await Promise.all([
+                    fetch(`/api/objetivos?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch(`/api/annual-program?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ programData: {} })),
+                    fetch(`/api/inspections?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/hhc-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/evidence-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/pma-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/ats-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/petar-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/desvio-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/simulacro-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/brigadista-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/risstma-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/reporte-ac-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                ]);
+                if (!cancelled) {
+                    if (objData.success && Array.isArray(objData.objetivos)) {
+                        setObjetivos(objData.objetivos);
+                        setFechaActualizacion(objData.fecha_actualizacion ?? '');
+                        setFechaRevision(objData.fecha_revision ?? '');
+                    }
+                    setTrackingData({
+                        programData: progRes.programData || {},
+                        inspections: inspRes.records || [],
+                        hhc: hhcRes.records || [],
+                        evidence: evRes.records || [],
+                        pma: pmaRes.records || [],
+                        ats: atsRes.records || [],
+                        petar: petarRes.records || [],
+                        desvio: desvioRes.records || [],
+                        simulacro: simRes.records || [],
+                        brigadista: briRes.records || [],
+                        risstma: risRes.records || [],
+                        reporteAc: racRes.records || [],
+                    });
                 }
             } catch (err) {
                 console.error("Error al cargar objetivos:", err);
@@ -311,18 +370,23 @@ export default function ObjetivosPage() {
             "SEGUIMIENTO ANUAL"
         ];
 
-        const dataRows = objetivos.map(o => [
-            o.objetivo_estrategico,
-            o.perspectiva_casa,
-            o.responsable,
-            o.indicador,
-            o.formula,
-            o.meta,
-            o.frecuencia,
-            o.estrategia_acciones,
-            o.seguimiento_mensual || '',
-            o.seguimiento_anual || ''
-        ]);
+        const dataRows = objetivos.map(o => {
+            const st = o.matchedProgramId ? objectiveStatsMap[o.matchedProgramId] : undefined;
+            const segMenExport = o.seguimiento_mensual || (st ? `${st.monthly.pct}% (${st.monthly.e}/${st.monthly.p})` : '');
+            const segAnuExport = o.seguimiento_anual || (st ? `${st.annual.pct}% (${st.annual.e}/${st.annual.p})` : '');
+            return [
+                o.objetivo_estrategico,
+                o.perspectiva_casa,
+                o.responsable,
+                o.indicador,
+                o.formula,
+                o.meta,
+                o.frecuencia,
+                o.estrategia_acciones,
+                segMenExport,
+                segAnuExport
+            ];
+        });
 
         const allSheetData = [...metaRows, headerRow, ...dataRows];
         const ws = XLSX.utils.aoa_to_sheet(allSheetData);
@@ -364,6 +428,50 @@ export default function ObjetivosPage() {
             return true;
         });
     }, [objetivos, searchTerm, filterMatch]);
+
+    // Cálculo automático de Seguimiento Mensual y Anual por objetivo desde el Programa Anual y registros reales
+    const objectiveStatsMap = useMemo(() => {
+        const map: Record<string, { monthly: { p: number; e: number; pct: number }; annual: { p: number; e: number; pct: number } }> = {};
+        for (const prog of PROGRAM_OBJECTIVES) {
+            const monthlyArr = calculateObjectiveMonthlyStats(
+                prog.id,
+                trackingData.programData,
+                PROGRAM_OBJECTIVES,
+                trackingData.inspections,
+                trackingData.hhc,
+                trackingData.evidence,
+                trackingData.pma,
+                trackingData.ats,
+                trackingData.petar,
+                trackingData.desvio,
+                trackingData.simulacro,
+                trackingData.brigadista,
+                trackingData.risstma,
+                trackingData.reporteAc
+            );
+            const mP = monthlyArr[selectedMonth]?.P || 0;
+            const mE = monthlyArr[selectedMonth]?.E || 0;
+            const mPct = mP > 0 ? Math.min(100, Math.round((mE / mP) * 100)) : (mE > 0 ? 100 : 0);
+
+            const aP = monthlyArr.reduce((acc, x) => acc + x.P, 0);
+            const aE = monthlyArr.reduce((acc, x) => acc + x.E, 0);
+            const aPct = aP > 0 ? Math.min(100, Math.round((aE / aP) * 100)) : (aE > 0 ? 100 : 0);
+
+            map[prog.id] = {
+                monthly: { p: mP, e: mE, pct: mPct },
+                annual: { p: aP, e: aE, pct: aPct }
+            };
+        }
+        return map;
+    }, [trackingData, selectedMonth]);
+
+    const getTrackingBadgeClass = (pct: number, hasPlan: boolean) => {
+        if (!hasPlan && pct === 0) return 'bg-slate-800/80 text-slate-400 border-slate-700';
+        if (pct >= 90) return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+        if (pct >= 50) return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        if (pct > 0) return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+        return 'bg-slate-800/80 text-slate-400 border-slate-700';
+    };
 
     // Estadísticas
     const totalCount = objetivos.length;
@@ -572,6 +680,17 @@ export default function ObjetivosPage() {
                             </div>
 
                             <select
+                                value={selectedMonth}
+                                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                                className="bg-slate-950 border border-sky-500/40 rounded-xl px-3 py-2 text-xs font-bold text-sky-300 outline-none cursor-pointer"
+                                title="Mes para el Seguimiento Mensual"
+                            >
+                                {MONTHS.map((m, i) => (
+                                    <option key={i} value={i}>Mes: {m.toUpperCase()} {activeYear}</option>
+                                ))}
+                            </select>
+
+                            <select
                                 value={filterMatch}
                                 onChange={(e: any) => setFilterMatch(e.target.value)}
                                 className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none cursor-pointer"
@@ -605,133 +724,154 @@ export default function ObjetivosPage() {
                         </div>
                     </div>
 
-                    {/* Tabla de 8 Columnas Oficial CASA */}
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
+                    {/* Tabla Oficial CASA ajustada al ancho de la ventana */}
+                    <div className="w-full overflow-x-hidden">
+                        <table className="w-full table-fixed text-left border-collapse text-[11px]">
                             <thead>
-                                <tr className="border-b-2 border-slate-700 bg-slate-950/80 text-[10px] font-black uppercase tracking-wider text-slate-300">
-                                    <th className="py-3.5 px-3 min-w-[220px]">OBJETIVO ESTRATÉGICO</th>
-                                    <th className="py-3.5 px-3 min-w-[260px]">PERSPECTIVA CASA</th>
-                                    <th className="py-3.5 px-3 min-w-[140px]">RESPONSABLE</th>
-                                    <th className="py-3.5 px-3 min-w-[180px]">INDICADOR DEL OBJETIVO</th>
-                                    <th className="py-3.5 px-3 min-w-[190px]">FÓRMULA</th>
-                                    <th className="py-3.5 px-3 text-center min-w-[90px]">META</th>
-                                    <th className="py-3.5 px-3 text-center min-w-[100px]">FRECUENCIA</th>
-                                    <th className="py-3.5 px-3 min-w-[260px]">ESTRATEGIA DE ACCIONES ASOCIADAS AL OBJETIVO</th>
-                                    <th className="py-3.5 px-3 text-center min-w-[120px]">SEGUIMIENTO MENSUAL</th>
-                                    <th className="py-3.5 px-3 text-center min-w-[120px]">SEGUIMIENTO ANUAL</th>
-                                    <th className="py-3.5 px-3 text-right min-w-[80px]">ACCIONES</th>
+                                <tr className="border-b-2 border-slate-700 bg-slate-950/80 text-[9px] font-black uppercase tracking-tight text-slate-300">
+                                    <th className="py-3 px-2 w-[15%]">OBJETIVO ESTRATÉGICO</th>
+                                    <th className="py-3 px-2 w-[14%]">PERSPECTIVA CASA</th>
+                                    <th className="py-3 px-1.5 w-[7.5%]">RESPONSABLE</th>
+                                    <th className="py-3 px-2 w-[13%]">INDICADOR</th>
+                                    <th className="py-3 px-2 w-[14%]">FÓRMULA</th>
+                                    <th className="py-3 px-1 text-center w-[5%]">META</th>
+                                    <th className="py-3 px-1 text-center w-[5.5%]">FREC.</th>
+                                    <th className="py-3 px-2 w-[11.5%]">ESTRATEGIA DE ACCIONES</th>
+                                    <th className="py-3 px-1 text-center w-[5.5%]">SEG. {MONTHS[selectedMonth]?.toUpperCase()}</th>
+                                    <th className="py-3 px-1 text-center w-[5.5%]">SEG. ANUAL</th>
+                                    <th className="py-3 px-1 text-right w-[3.5%]">ACC.</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-800">
-                                {filteredObjetivos.map((item, idx) => {
+                                {filteredObjetivos.map((item) => {
                                     const progMatch = PROGRAM_OBJECTIVES.find(p => p.id === item.matchedProgramId);
+                                    const liveStats = item.matchedProgramId ? objectiveStatsMap[item.matchedProgramId] : undefined;
+                                    const segMenCustom = (item.seguimiento_mensual || '').trim();
+                                    const segAnuCustom = (item.seguimiento_anual || '').trim();
                                     return (
                                         <tr key={item.id} className="hover:bg-slate-800/40 transition-colors group align-top">
                                             {/* 1. OBJETIVO ESTRATÉGICO */}
-                                            <td className="py-3 px-3">
-                                                <div className="space-y-1.5">
-                                                    <span className="font-bold text-white text-xs block leading-snug">
+                                            <td className="py-2.5 px-2 break-words">
+                                                <div className="space-y-1">
+                                                    <span className="font-bold text-white text-[11px] block leading-snug">
                                                         {item.objetivo_estrategico}
                                                     </span>
                                                     {progMatch ? (
                                                         <Link 
                                                             href={`/program?obj=${progMatch.id}`}
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors"
-                                                            title="Ver en el Programa Anual"
+                                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors max-w-full truncate"
+                                                            title={`Ver en el Programa Anual: ${progMatch.label}`}
                                                         >
-                                                            <CheckCircle2 size={11} /> {progMatch.label}
+                                                            <CheckCircle2 size={10} className="shrink-0" /> <span className="truncate">{progMatch.label}</span>
                                                         </Link>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
-                                                            Objetivo Específico
+                                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                                                            Específico
                                                         </span>
                                                     )}
                                                 </div>
                                             </td>
 
                                             {/* 2. PERSPECTIVA CASA */}
-                                            <td className="py-3 px-3 text-slate-300 text-[11px] leading-relaxed">
+                                            <td className="py-2.5 px-2 text-slate-300 text-[10px] leading-snug break-words">
                                                 {item.perspectiva_casa}
                                             </td>
 
                                             {/* 3. RESPONSABLE */}
-                                            <td className="py-3 px-3 font-semibold text-slate-300 text-[11px]">
+                                            <td className="py-2.5 px-1.5 font-semibold text-slate-300 text-[10px] leading-snug break-words">
                                                 {item.responsable}
                                             </td>
 
                                             {/* 4. INDICADOR DEL OBJETIVO */}
-                                            <td className="py-3 px-3 font-medium text-slate-200 text-[11px]">
+                                            <td className="py-2.5 px-2 font-medium text-slate-200 text-[10px] leading-snug break-words whitespace-pre-line">
                                                 {item.indicador}
                                             </td>
 
                                             {/* 5. FÓRMULA */}
-                                            <td className="py-3 px-3 font-mono text-slate-300 text-[10px] bg-slate-950/30 rounded p-1.5 leading-snug">
+                                            <td className="py-2.5 px-2 font-mono text-slate-300 text-[9.5px] bg-slate-950/30 leading-snug break-words whitespace-pre-line">
                                                 {item.formula}
                                             </td>
 
                                             {/* 6. META */}
-                                            <td className="py-3 px-3 text-center">
-                                                <span className={`inline-block px-2.5 py-1 rounded-full font-black text-xs border ${item.meta.includes('100') ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-orange-500/20 text-orange-400 border-orange-500/30'}`}>
+                                            <td className="py-2.5 px-1 text-center">
+                                                <span className={`inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] border whitespace-nowrap ${item.meta.includes('100') ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-orange-500/20 text-orange-400 border-orange-500/30'}`}>
                                                     {item.meta}
                                                 </span>
                                             </td>
 
                                             {/* 7. FRECUENCIA */}
-                                            <td className="py-3 px-3 text-center">
-                                                <span className="bg-slate-950 px-2 py-0.5 rounded text-[11px] text-slate-300 font-bold border border-slate-800 capitalize">
+                                            <td className="py-2.5 px-1 text-center">
+                                                <span className="bg-slate-950 px-1.5 py-0.5 rounded text-[9.5px] text-slate-300 font-bold border border-slate-800 capitalize inline-block">
                                                     {item.frecuencia}
                                                 </span>
                                             </td>
 
                                             {/* 8. ESTRATEGIA DE ACCIONES */}
-                                            <td className="py-3 px-3 text-slate-300 text-[11px] leading-relaxed">
+                                            <td className="py-2.5 px-2 text-slate-300 text-[10px] leading-snug break-words">
                                                 {item.estrategia_acciones}
                                             </td>
 
                                             {/* 9. SEGUIMIENTO MENSUAL */}
-                                            <td className="py-3 px-3 text-center">
-                                                {item.seguimiento_mensual ? (
-                                                    <span className="inline-block px-2.5 py-1 rounded-full font-black text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                                                        {item.seguimiento_mensual}
+                                            <td className="py-2.5 px-1 text-center">
+                                                {segMenCustom ? (
+                                                    <span className="inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                                        {segMenCustom}
                                                     </span>
+                                                ) : liveStats ? (
+                                                    <div className="flex flex-col items-center gap-0.5" title={`Ejecutado: ${liveStats.monthly.e} / Programado: ${liveStats.monthly.p} en ${MONTHS[selectedMonth]}`}>
+                                                        <span className={`inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] border ${getTrackingBadgeClass(liveStats.monthly.pct, liveStats.monthly.p > 0)}`}>
+                                                            {liveStats.monthly.pct}%
+                                                        </span>
+                                                        <span className="text-[9px] font-mono text-slate-400">
+                                                            {liveStats.monthly.e}/{liveStats.monthly.p}
+                                                        </span>
+                                                    </div>
                                                 ) : (
-                                                    <span className="text-[11px] text-slate-600 font-bold">—</span>
+                                                    <span className="text-[10px] text-slate-600 font-bold">—</span>
                                                 )}
                                             </td>
 
                                             {/* 10. SEGUIMIENTO ANUAL */}
-                                            <td className="py-3 px-3 text-center">
-                                                {item.seguimiento_anual ? (
-                                                    <span className="inline-block px-2.5 py-1 rounded-full font-black text-xs bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                                                        {item.seguimiento_anual}
+                                            <td className="py-2.5 px-1 text-center">
+                                                {segAnuCustom ? (
+                                                    <span className="inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                                                        {segAnuCustom}
                                                     </span>
+                                                ) : liveStats ? (
+                                                    <div className="flex flex-col items-center gap-0.5" title={`Ejecutado Anual: ${liveStats.annual.e} / Programado Anual: ${liveStats.annual.p}`}>
+                                                        <span className={`inline-block px-1.5 py-0.5 rounded-full font-black text-[10px] border ${getTrackingBadgeClass(liveStats.annual.pct, liveStats.annual.p > 0)}`}>
+                                                            {liveStats.annual.pct}%
+                                                        </span>
+                                                        <span className="text-[9px] font-mono text-slate-400">
+                                                            {liveStats.annual.e}/{liveStats.annual.p}
+                                                        </span>
+                                                    </div>
                                                 ) : (
-                                                    <span className="text-[11px] text-slate-600 font-bold">—</span>
+                                                    <span className="text-[10px] text-slate-600 font-bold">—</span>
                                                 )}
                                             </td>
 
                                             {/* ACCIONES */}
-                                            <td className="py-3 px-3 text-right">
-                                                <div className="flex items-center justify-end gap-1">
+                                            <td className="py-2.5 px-1 text-right">
+                                                <div className="flex flex-col items-end gap-1">
                                                     <button
                                                         type="button"
                                                         onClick={() => {
                                                             setEditingItem(item);
                                                             setIsModalOpen(true);
                                                         }}
-                                                        className="p-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors"
+                                                        className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors"
                                                         title="Editar Objetivo"
                                                     >
-                                                        <Edit2 size={13} />
+                                                        <Edit2 size={12} />
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDelete(item.id)}
-                                                        className="p-1.5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-lg transition-colors"
+                                                        className="p-1 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-lg transition-colors"
                                                         title="Eliminar"
                                                     >
-                                                        <Trash2 size={13} />
+                                                        <Trash2 size={12} />
                                                     </button>
                                                 </div>
                                             </td>
