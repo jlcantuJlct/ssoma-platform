@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { getRequestWorkspace } from '@/lib/workspace';
+import { uploadBase64ToDrive } from '@/lib/driveMedia';
 
 export async function ensureRegistrationsTable() {
     await db.execute(`
@@ -196,6 +197,15 @@ export async function POST(req: NextRequest) {
             finalPhoto = prevPhotoRows[0]?.user_photo || '';
         }
 
+        // Subir foto y firma a Google Drive para evitar acumulación de Base64 en Supabase
+        if (finalPhoto && finalPhoto.startsWith('data:')) {
+            finalPhoto = await uploadBase64ToDrive(finalPhoto, 'Portal_Formacion_SSOMA/Fotos', `foto_${cleanDni}`);
+        }
+        let finalSignature = userSignature ? String(userSignature).trim() : '';
+        if (finalSignature && finalSignature.startsWith('data:')) {
+            finalSignature = await uploadBase64ToDrive(finalSignature, 'Portal_Formacion_SSOMA/Firmas', `firma_${cleanDni}`);
+        }
+
         const acceptedFlag = (alreadyConsented || consentAccepted) ? 1 : 0;
         const acceptedTimestamp = alreadyConsented
             ? (prevConsent.consent_accepted_at || new Date().toISOString())
@@ -219,7 +229,7 @@ export async function POST(req: NextRequest) {
                 userPosition || '',
                 userPhone ? String(userPhone).trim() : '',
                 userEmail ? String(userEmail).trim() : '',
-                userSignature || '',
+                userSignature ? finalSignature : '',
                 finalPhoto,
                 trainingId || null,
                 trainingTitle || null,
@@ -259,12 +269,17 @@ export async function PATCH(req: NextRequest) {
         await ensureRegistrationsTable();
         const { id, userDni, userPhoto, trainingId, trainingTitle } = await req.json();
 
-        // Actualizar foto del participante (para usuarios existentes o actualización desde el encabezado)
+        // Actualizar foto del participante (subiendo Base64 a Google Drive para no ocupar espacio en Supabase)
         if (userPhoto !== undefined && (id || userDni)) {
+            const cleanDniForPhoto = userDni ? String(userDni).replace(/[^0-9]/g, '').trim() : String(id || 'user');
+            let storedPhoto = String(userPhoto || '').trim();
+            if (storedPhoto.startsWith('data:')) {
+                storedPhoto = await uploadBase64ToDrive(storedPhoto, 'Portal_Formacion_SSOMA/Fotos', `foto_${cleanDniForPhoto}`);
+            }
             if (id) {
                 await db.execute(
                     `UPDATE virtual_training_registrations SET user_photo = ? WHERE id = ?`,
-                    [String(userPhoto || ''), id]
+                    [storedPhoto, id]
                 );
             }
             if (userDni) {
@@ -272,12 +287,12 @@ export async function PATCH(req: NextRequest) {
                 if (cleanDni) {
                     await db.execute(
                         `UPDATE virtual_training_registrations SET user_photo = ? WHERE user_dni = ?`,
-                        [String(userPhoto || ''), cleanDni]
+                        [storedPhoto, cleanDni]
                     );
                 }
             }
             if (trainingId === undefined && trainingTitle === undefined) {
-                return NextResponse.json({ success: true });
+                return NextResponse.json({ success: true, userPhoto: storedPhoto });
             }
         }
 

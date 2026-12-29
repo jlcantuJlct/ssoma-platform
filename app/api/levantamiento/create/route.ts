@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import db from '@/lib/db';
+import { uploadBase64MapToDrive } from '@/lib/driveMedia';
 
 export async function POST(req: Request) {
     try {
@@ -63,12 +64,18 @@ export async function POST(req: Request) {
             const token = crypto.randomBytes(24).toString('hex');
             
             const descriptionLines = group.map(h => `${h.descripcion || 'Observación'}`).join('\n');
-            const fotosDefectos: Record<string, string[]> = {};
+            const fotosDefectosRaw: Record<string, string[]> = {};
             group.forEach(h => {
                 const lineKey = `${h.descripcion || 'Observación'}`;
-                let photos = h.fotosDefectos ? Object.values(h.fotosDefectos).flat() : (h.evidencia ? [h.evidencia] : []);
-                fotosDefectos[lineKey] = photos as string[];
+                const photos = h.fotosDefectos ? Object.values(h.fotosDefectos).flat() : (h.evidencia ? [h.evidencia] : []);
+                fotosDefectosRaw[lineKey] = photos as string[];
             });
+            // Subir fotos Base64 a Google Drive para evitar llenar Supabase
+            const fotosDefectos = await uploadBase64MapToDrive(
+                fotosDefectosRaw,
+                'Levantamientos_Hallazgos/Defectos',
+                `defecto_${moduleName || 'hallazgo'}`
+            );
 
             const first = group[0];
             const isMultiple = group.length > 1;

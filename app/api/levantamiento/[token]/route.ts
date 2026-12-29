@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { POST as generateExcel } from '@/app/api/export-excel/route';
+import { uploadBase64ToDrive, uploadBase64MapToDrive } from '@/lib/driveMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -231,10 +232,32 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
             }
         }
 
-        // 3. Registrar el levantamiento en la base de datos
+        // 3. Subir evidencia Base64 a Google Drive antes de guardar en Supabase (evita llenar la BD)
+        let storedEvidence = evidence;
+        try {
+            if (typeof evidence === 'string' && evidence.trim().startsWith('{')) {
+                const parsedEv = JSON.parse(evidence);
+                const uploadedMap = await uploadBase64MapToDrive(
+                    parsedEv,
+                    'Levantamientos_Hallazgos/Evidencias',
+                    `evidencia_${token.slice(0, 8)}`
+                );
+                storedEvidence = JSON.stringify(uploadedMap);
+            } else if (typeof evidence === 'string' && evidence.trim().startsWith('data:')) {
+                storedEvidence = await uploadBase64ToDrive(
+                    evidence,
+                    'Levantamientos_Hallazgos/Evidencias',
+                    `evidencia_${token.slice(0, 8)}`
+                );
+            }
+        } catch (upErr) {
+            console.warn('No se pudo subir evidencia de levantamiento a Drive, usando valor original:', upErr);
+        }
+
+        // Registrar el levantamiento en la base de datos
         await db.execute(
             `UPDATE hallazgo_levantamientos SET status = ?, evidence = ?, comentario = ?, answers_json = ?, closed_at = ${isParcial ? 'NULL' : 'CURRENT_TIMESTAMP'} WHERE token = ?`,
-            [finalStatus, evidence, comentario || '', JSON.stringify(answers), token]
+            [finalStatus, storedEvidence, comentario || '', JSON.stringify(answers), token]
         );
 
         // 4. Notificar a SSOMA por correo
