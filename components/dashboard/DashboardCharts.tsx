@@ -2028,22 +2028,26 @@ export function DashboardCharts({
     // Data por Objetivo (CONECTADO AL PROGRAMA ANUAL)
     // Resolver inteligente de programa anual para cada objetivo registrado en "Objetivos del Año"
     const resolveProgramIdForObjective = (obj: any, idx: number): string => {
+        // Priorizar el vínculo oficial ya validado en "Objetivos del Año" (obj1..obj9)
+        if (obj?.matchedProgramId && /^obj[1-9]$/.test(String(obj.matchedProgramId).trim())) {
+            return String(obj.matchedProgramId).trim();
+        }
         const matchText = (text: string): string | undefined => {
             if (text.includes('requisitos legales') || text.includes('matriz legal')) return 'obj8';
             if (text.includes('mejora continua') || text.includes('auditoría') || text.includes('auditoria')) return 'obj9';
             if (text.includes('emergencia') || text.includes('simulacro') || text.includes('brigada')) return 'obj6';
             if ((text.includes('inspeccion') || text.includes('inspecciones')) && (text.includes('condiciones inseguras') || text.includes('seguridad operacional') || text.includes('equipos pesados') || text.includes('continuas'))) return 'obj3';
-            if (text.includes('ambiental') || text.includes('ambiente') || text.includes('residuos') || text.includes('pma')) return 'obj7';
-            if (text.includes('enfermedades ocupacionales') || text.includes('vigilancia de salud') || text.includes('vigilancia de la salud') || text.includes('emo') || text.includes('médico')) return 'obj5';
-            if (text.includes('actos y condiciones') || text.includes('peligros y') || text.includes('controlar los riesgos') || text.includes('iperc') || text.includes('ats')) return 'obj4';
-            if (text.includes('inspeccion') || text.includes('inspecciones')) return 'obj3';
-            if (text.includes('capacita') || text.includes('entrena') || text.includes('formación')) return 'obj2';
             if (text.includes('scsst') || text.includes('comité') || text.includes('comite') || (text.includes('consulta') && text.includes('participación'))) return 'obj1';
+            if (text.includes('capacita') || text.includes('entrena') || /\bformaci[oó]n\b/.test(text)) return 'obj2';
+            if (text.includes('actos y condiciones') || text.includes('peligros y') || text.includes('controlar los riesgos') || text.includes('iperc') || text.includes('ats')) return 'obj4';
+            if (text.includes('enfermedades ocupacionales') || text.includes('vigilancia de salud') || text.includes('vigilancia de la salud') || text.includes('emo') || text.includes('médico')) return 'obj5';
+            if (text.includes('ambiental') || text.includes('ambiente') || text.includes('residuos') || text.includes('pma')) return 'obj7';
+            if (text.includes('inspeccion') || text.includes('inspecciones')) return 'obj3';
             return undefined;
         };
         const objOnly = (obj?.objetivo_estrategico || '').toLowerCase();
         const full = `${objOnly} ${obj?.indicador || ''} ${obj?.perspectiva_casa || ''}`.toLowerCase();
-        return matchText(objOnly) || matchText(full) || obj?.matchedProgramId || `obj${idx + 1}`;
+        return matchText(objOnly) || matchText(full) || `obj${idx + 1}`;
     };
 
     const formatObjectiveCode = (rawCode: string | undefined, idx: number): string => {
@@ -2090,10 +2094,10 @@ export function DashboardCharts({
         let area: 'safety' | 'health' | 'environment' = 'safety';
         let fill = '#10b981';
 
-        if (programId === 'obj5' || textLower.includes('salud') || textLower.includes('emo') || textLower.includes('enfermedades ocupacionales')) {
+        if (programId === 'obj5' || (programId !== 'obj8' && programId !== 'obj9' && (textLower.includes('emo') || textLower.includes('enfermedades ocupacionales') || textLower.includes('vigilancia de salud')))) {
             area = 'health';
             fill = '#ec4899';
-        } else if (programId === 'obj7' || (textLower.includes('ambiental') && !textLower.includes('requisitos legales') && !textLower.includes('mejora continua')) || textLower.includes('residuos') || textLower.includes('pma')) {
+        } else if (programId === 'obj7' || (programId !== 'obj8' && programId !== 'obj9' && (textLower.includes('ambiental') || textLower.includes('residuos') || textLower.includes('pma')))) {
             area = 'environment';
             fill = '#3b82f6';
         }

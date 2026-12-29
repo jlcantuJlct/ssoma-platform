@@ -119,7 +119,7 @@ export default function ObjetivosPage() {
             if (t.includes('emergencia') || t.includes('simulacro') || t.includes('brigada') || t.includes('rescate')) return 'obj6';
             if ((t.includes('inspeccion') || t.includes('inspecciones')) && (t.includes('condiciones inseguras') || t.includes('seguridad operacional') || t.includes('equipos pesados') || t.includes('continuas'))) return 'obj3';
             if (t.includes('scsst') || t.includes('comité') || t.includes('comite') || (t.includes('consulta') && t.includes('participación'))) return 'obj1';
-            if (t.includes('capacita') || t.includes('entrena') || t.includes('formación') || t.includes('plan de capacitación')) return 'obj2';
+            if (t.includes('capacita') || t.includes('entrena') || /\bformaci[oó]n\b/.test(t) || t.includes('plan de capacitación')) return 'obj2';
             if (t.includes('peligros y') || t.includes('controlar los riesgos') || t.includes('iperc') || t.includes('ats') || t.includes('actos y condiciones')) return 'obj4';
             if (t.includes('enfermedades ocupacionales') || t.includes('vigilancia de salud') || t.includes('vigilancia de la salud') || t.includes('emo') || t.includes('médico')) return 'obj5';
             if (t.includes('ambiental') || t.includes('ambiente') || t.includes('residuos') || t.includes('pma')) return 'obj7';
