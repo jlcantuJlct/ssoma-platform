@@ -85,7 +85,12 @@ export const calculateObjectiveMonthlyStats = (
                 if (!isNaN(d.getTime())) m = d.getMonth();
             } catch (e) { }
         }
-        if (m >= 0 && m <= 11) grouped[key][item.description].programmed[m]++;
+        if (m >= 0 && m <= 11) {
+            grouped[key][item.description].programmed[m]++;
+            if (item.status === 'Realizado' || (Number(item.compliance) || 0) >= 100) {
+                grouped[key][item.description].executed[m]++;
+            }
+        }
     });
 
     const descCache: any = {};
@@ -146,7 +151,7 @@ export const calculateObjectiveMonthlyStats = (
     });
 
     pmaRecords.forEach((pma: any) => {
-        if (targetObjId !== 'obj8') return;
+        if (targetObjId !== 'obj7' && targetObjId !== 'obj8') return;
         const m = getMonthFromStr(pma.date);
         if (m < 0 || m > 11 || !hasEvidence(pma)) return;
         for (const areaKey in grouped) {
@@ -186,7 +191,7 @@ export const calculateObjectiveMonthlyStats = (
     });
 
     simulacroRecords.forEach((sim: any) => {
-        if (targetObjId !== 'obj10') return;
+        if (targetObjId !== 'obj6' && targetObjId !== 'obj10') return;
         const m = getMonthFromStr(sim.date);
         if (m < 0 || m > 11 || !hasEvidence(sim)) return;
         for (const areaKey in grouped) {
@@ -196,7 +201,7 @@ export const calculateObjectiveMonthlyStats = (
     });
 
     brigadistaRecords.forEach((bri: any) => {
-        if (targetObjId !== 'obj11') return;
+        if (targetObjId !== 'obj6' && targetObjId !== 'obj11') return;
         const m = getMonthFromStr(bri.date);
         if (m < 0 || m > 11 || !hasEvidence(bri)) return;
         for (const areaKey in grouped) {

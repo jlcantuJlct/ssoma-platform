@@ -84,6 +84,10 @@ export default function ObjetivosPage() {
     const matchWithProgram = (objText: string, persText: string, indText: string): string | undefined => {
         const full = `${objText} ${persText} ${indText}`.toLowerCase();
 
+        // Prioridad alta: objetivos específicos antes de palabras genéricas (ej. "requisitos legales" antes de "ambiente")
+        if (full.includes('requisitos legales') || full.includes('matriz legal')) return 'obj8';
+        if (full.includes('mejora continua') || full.includes('acciones correctivas') || full.includes('auditoría') || full.includes('auditoria')) return 'obj9';
+        if (full.includes('emergencia') || full.includes('simulacro') || full.includes('brigada') || full.includes('rescate')) return 'obj6';
         // 1. SCSST / Comité
         if (full.includes('scsst') || full.includes('comité') || full.includes('comite') || (full.includes('consulta') && full.includes('participación'))) return 'obj1';
         // 2. Capacitación
@@ -94,14 +98,8 @@ export default function ObjetivosPage() {
         if (full.includes('peligros y') || full.includes('controlar los riesgos') || full.includes('iperc') || full.includes('ats') || full.includes('actos y condiciones')) return 'obj4';
         // 5. EMO / Vigilancia de Salud
         if (full.includes('enfermedades ocupacionales') || full.includes('vigilancia de salud') || full.includes('vigilancia de la salud') || full.includes('emo') || full.includes('médico')) return 'obj5';
-        // 6. Emergencias y Simulacros
-        if (full.includes('emergencia') || full.includes('simulacro') || full.includes('brigada') || full.includes('rescate')) return 'obj6';
         // 7. Medio Ambiente / PMA
         if (full.includes('ambiental') || full.includes('ambiente') || full.includes('residuos') || full.includes('pma')) return 'obj7';
-        // 8. Requisitos Legales
-        if (full.includes('requisitos legales') || full.includes('matriz legal')) return 'obj8';
-        // 9. Mejora continua
-        if (full.includes('mejora continua') || full.includes('acciones correctivas') || full.includes('auditoría') || full.includes('auditoria')) return 'obj9';
 
         return undefined;
     };

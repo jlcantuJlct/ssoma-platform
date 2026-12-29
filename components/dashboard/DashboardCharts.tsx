@@ -62,6 +62,7 @@ export function DashboardCharts({
     const [manifiestoRecords, setManifiestoRecords] = useState<any[]>([]);
     const [residuosRecords, setResiduosRecords] = useState<any[]>([]);
     const [reporteAcRecords, setReporteAcRecords] = useState<any[]>([]);
+    const [yearObjectives, setYearObjectives] = useState<any[]>([]);
 
     // --- AUTH CONTEXT ---
     const { user } = useAuth();
@@ -300,9 +301,10 @@ export function DashboardCharts({
     useEffect(() => {
         const loadAllRecords = async () => {
             try {
+                const activeWs = typeof getActiveWorkspace === "function" ? getActiveWorkspace() : (user?.workspace || "Red Vial 6");
                 const [
                     progRes, inspRes, hhcRes, evRes, pmaRes, 
-                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes
+                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes, objRes
                 ] = await Promise.all([
                     fetch(`/api/annual-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ programData: {} })),
                     fetch(`/api/inspections?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
@@ -316,7 +318,8 @@ export function DashboardCharts({
                     fetch(`/api/brigadista-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/risstma-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/training-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch(`/api/reporte-ac-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] }))
+                    fetch(`/api/reporte-ac-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ objetivos: [] }))
                 ]);
 
                 setProgramData(progRes.programData || {});
@@ -332,6 +335,7 @@ export function DashboardCharts({
                 setRisstmaRecords(risRes.records || []);
                 setTrainingProgram(trainingRes.records || []);
                 setReporteAcRecords(racRes.records || []);
+                setYearObjectives(Array.isArray(objRes.objetivos) ? objRes.objetivos : []);
 
                 // Load localStorage-only records (manifiesto + residuos)
                 try {
@@ -349,7 +353,7 @@ export function DashboardCharts({
             }
         };
         loadAllRecords();
-    }, [currentYear]);
+    }, [currentYear, user?.workspace]);
 
     // --- HHC DRAFT LOGIC ---
     const [newHHC, setNewHHC] = useState({
@@ -530,17 +534,15 @@ export function DashboardCharts({
     };
 
     const OBJECTIVES_LIST = [
-        { id: 'obj1', label: 'OBJ 01: SCSST' },
-        { id: 'obj2', label: 'OBJ 02: Capacitación' },
-        { id: 'obj3', label: 'OBJ 03: Inspecciones Seguridad' },
-        { id: 'obj4', label: 'OBJ 04: Reporte A/C Inseguras' },
-        { id: 'obj5', label: 'OBJ 05: EMO Realizados' },
-        { id: 'obj6', label: 'SEG 01: Inspecciones de Salud' },
-        { id: 'obj7', label: 'SEG 02: Formaciones de Salud' },
-        { id: 'obj8', label: 'SEG 03: Inspecciones M. Ambiente' },
-        { id: 'obj9', label: 'SEG 04: Formaciones M. Ambiente' },
-        { id: 'obj10', label: 'SEG 05: Control de Simulacros' },
-        { id: 'obj11', label: 'SEG 06: Control de Brigadistas' },
+        { id: 'obj1', label: 'OBJ 01: Participación y SCSST' },
+        { id: 'obj2', label: 'OBJ 02: Capacitación y Entrenamiento' },
+        { id: 'obj3', label: 'OBJ 03: Inspecciones de Seguridad' },
+        { id: 'obj4', label: 'OBJ 04: Control de Peligros y RAC' },
+        { id: 'obj5', label: 'OBJ 05: Vigilancia de Salud y EMO' },
+        { id: 'obj6', label: 'OBJ 06: Emergencias y Simulacros' },
+        { id: 'obj7', label: 'OBJ 07: Gestión Ambiental y PMA' },
+        { id: 'obj8', label: 'OBJ 08: Requisitos Legales SSTMA' },
+        { id: 'obj9', label: 'OBJ 09: Mejora Continua y Auditorías' },
     ];
 
     // --- IMPORT / EXPORT LOGIC ---
@@ -2015,24 +2017,49 @@ export function DashboardCharts({
     // Data por Objetivo
     // Data por Objetivo (Asegurando visualizar TODOS, incluso con 0 data)
     // Data por Objetivo (CONECTADO AL PROGRAMA ANUAL)
-    const objectivesData = OBJECTIVES_LIST.map(obj => {
-        const stats = getObjectiveMonthlyStats(obj.id);
+    // Resolver inteligente de programa anual para cada objetivo registrado en "Objetivos del Año"
+    const resolveProgramIdForObjective = (obj: any, idx: number): string => {
+        const text = `${obj?.indicador || ''} ${obj?.objetivo_estrategico || ''} ${obj?.perspectiva_casa || ''}`.toLowerCase();
+        if (text.includes('requisitos legales') || text.includes('matriz legal')) return 'obj8';
+        if (text.includes('mejora continua') || text.includes('auditoría') || text.includes('auditoria')) return 'obj9';
+        if (text.includes('emergencia') || text.includes('simulacro') || text.includes('brigada')) return 'obj6';
+        if (text.includes('ambiental') || text.includes('ambiente') || text.includes('residuos') || text.includes('pma')) return 'obj7';
+        if (text.includes('enfermedades ocupacionales') || text.includes('vigilancia de salud') || text.includes('vigilancia de la salud') || text.includes('emo') || text.includes('médico')) return 'obj5';
+        if (text.includes('actos y condiciones') || text.includes('peligros y') || text.includes('controlar los riesgos') || text.includes('iperc') || text.includes('ats')) return 'obj4';
+        if (text.includes('inspeccion') || text.includes('inspecciones')) return 'obj3';
+        if (text.includes('capacita') || text.includes('entrena') || text.includes('formación')) return 'obj2';
+        if (text.includes('scsst') || text.includes('comité') || text.includes('comite') || (text.includes('consulta') && text.includes('participación'))) return 'obj1';
+        if (obj?.matchedProgramId) return obj.matchedProgramId;
+        return `obj${idx + 1}`;
+    };
+
+    const formatObjectiveCode = (rawCode: string | undefined, idx: number): string => {
+        if (!rawCode) return `OBJ ${String(idx + 1).padStart(2, '0')}`;
+        const m = rawCode.trim().match(/^OBJs*0?(d+)$/i);
+        if (m) return `OBJ ${String(Number(m[1])).padStart(2, '0')}`;
+        return rawCode.trim().toUpperCase();
+    };
+
+    // Data por Objetivo (SINCRONIZADO EN TIEMPO REAL CON "OBJETIVOS DEL AÑO" Y PROGRAMA ANUAL)
+    const objectivesData = yearObjectives.map((obj, idx) => {
+        const programId = resolveProgramIdForObjective(obj, idx);
+        const stats = getObjectiveMonthlyStats(programId);
         let totalPlan = 0;
         let totalExec = 0;
 
-        if (currentMonth === -1) {
-            if (annualTotals[obj.id]) {
-                totalPlan = annualTotals[obj.id].p;
-                totalExec = annualTotals[obj.id].e;
-            } else {
-                totalPlan = stats.reduce((acc, curr) => acc + curr.P, 0);
-                totalExec = stats.reduce((acc, curr) => acc + curr.E, 0);
-            }
-        } else {
-            if (stats[currentMonth]) {
-                totalPlan = stats[currentMonth].P;
-                totalExec = stats[currentMonth].E;
-            }
+        if (selectedMonthsArray.length > 0) {
+            selectedMonthsArray.forEach((mIdx) => {
+                if (stats[mIdx]) {
+                    totalPlan += stats[mIdx].P;
+                    totalExec += stats[mIdx].E;
+                }
+            });
+        } else if (currentMonth === -1) {
+            totalPlan = stats.reduce((acc, curr) => acc + curr.P, 0);
+            totalExec = stats.reduce((acc, curr) => acc + curr.E, 0);
+        } else if (stats[currentMonth]) {
+            totalPlan = stats[currentMonth].P;
+            totalExec = stats[currentMonth].E;
         }
 
         let percent = 0;
@@ -2042,46 +2069,33 @@ export function DashboardCharts({
             percent = 100;
         }
 
-        let fill = '#10b981'; 
-        const labelLower = obj.label.toLowerCase();
-        if (labelLower.includes('salud') || labelLower.includes('emo')) fill = '#ec4899';
-        else if (labelLower.includes('ambiente') || labelLower.includes('rrss') || labelLower.includes('residuos')) fill = '#3b82f6';
-        if (obj.id === 'obj10' || obj.id === 'obj11') fill = '#3b82f6';
+        const textLower = `${obj.indicador || ''} ${obj.objetivo_estrategico || ''}`.toLowerCase();
+        let area: 'safety' | 'health' | 'environment' = 'safety';
+        let fill = '#10b981';
 
-        const NAME_MAPPING: Record<string, string> = {
-            'obj1': 'OBJ 01', 'obj-1': 'OBJ 01',
-            'obj2': 'OBJ 02', 'obj-2': 'OBJ 02',
-            'obj3': 'OBJ 03', 'obj-3': 'OBJ 03',
-            'obj4': 'OBJ 04', 'obj-4': 'OBJ 04',
-            'obj5': 'OBJ 05', 'obj-5': 'OBJ 05',
-            'obj6': 'SEG 01', 'obj-6': 'SEG 01',
-            'obj7': 'SEG 02', 'obj-7': 'SEG 02',
-            'obj8': 'SEG 03', 'obj-8': 'SEG 03',
-            'obj9': 'SEG 04', 'obj-9': 'SEG 04',
-            'obj10': 'SEG 05', 'obj-10': 'SEG 05',
-            'obj11': 'SEG 06', 'obj-11': 'SEG 06',
-        };
+        if (programId === 'obj5' || textLower.includes('salud') || textLower.includes('emo') || textLower.includes('enfermedades ocupacionales')) {
+            area = 'health';
+            fill = '#ec4899';
+        } else if (programId === 'obj7' || (textLower.includes('ambiental') && !textLower.includes('requisitos legales') && !textLower.includes('mejora continua')) || textLower.includes('residuos') || textLower.includes('pma')) {
+            area = 'environment';
+            fill = '#3b82f6';
+        }
 
-        const configId = obj.id.includes('-') ? obj.id : `obj-${obj.id.replace('obj', '')}`;
         return {
-            id: obj.id,
-            name: NAME_MAPPING[obj.id] || obj.id,
-            fullName: obj.label,
+            id: programId,
+            name: formatObjectiveCode(obj.codigo, idx),
+            fullName: obj.indicador || obj.objetivo_estrategico || `Objetivo ${idx + 1}`,
+            tooltip: obj.objetivo_estrategico || obj.indicador || '',
             percent: percent > 100 ? 100 : percent,
-            fill: fill,
+            fill,
             plan: totalPlan,
             exec: totalExec,
-            area: OBJECTIVES_CONFIG.find(c => c.id === configId)?.area || 'safety'
+            area
         };
     });
 
-    const mgmtData = objectivesData.filter(obj => 
-        ['obj1', 'obj2', 'obj3', 'obj4', 'obj5', 'obj-1', 'obj-2', 'obj-3', 'obj-4', 'obj-5'].includes(obj.id) &&
-        (activeManagement === 'todos' || obj.area === activeManagement)
-    );
-    const followupData = objectivesData.filter(obj => 
-        !['obj1', 'obj2', 'obj3', 'obj4', 'obj5', 'obj-1', 'obj-2', 'obj-3', 'obj-4', 'obj-5'].includes(obj.id) &&
-        (activeManagement === 'todos' || obj.area === activeManagement)
+    const filteredYearObjectives = objectivesData.filter(obj =>
+        activeManagement === 'todos' || obj.area === activeManagement
     );
 
     // Custom Bar Shape for 3D Effect
@@ -2154,29 +2168,15 @@ export function DashboardCharts({
     // ─── SALUD:     OBJ05(obj5) + SEG01(obj6) + SEG02(obj7)
     // ─── AMBIENTE:  SEG03(obj8) + SEG04(obj9)
     const calculateOverallAchievement = () => {
-        // Read the exact totals from the Annual Program so that the gauges match exactly the Resumen por Área
-        let programTotals: Record<string, { p: number, e: number }> = {};
-        try {
-            if (typeof window !== 'undefined') {
-                const stored = localStorage.getItem('annual_program_totals');
-                if (stored) {
-                    programTotals = JSON.parse(stored);
-                }
-            }
-        } catch (e) {
-            console.warn("Could not read annual_program_totals", e);
-        }
-
-        const sumTotals = (ids: string[]) => {
-            return ids.reduce((acc, id) => {
-                const t = programTotals[id] || { p: 0, e: 0 };
-                return { p: acc.p + t.p, e: acc.e + t.e };
-            }, { p: 0, e: 0 });
+        const sumByArea = (areaKey: 'safety' | 'health' | 'environment') => {
+            return objectivesData
+                .filter(o => o.area === areaKey)
+                .reduce((acc, o) => ({ p: acc.p + o.plan, e: acc.e + o.exec }), { p: 0, e: 0 });
         };
 
-        const safety = sumTotals(['obj1', 'obj2', 'obj3', 'obj4', 'obj10', 'obj11']);
-        const health = sumTotals(['obj5', 'obj6', 'obj7']);
-        const env = sumTotals(['obj8', 'obj9']);
+        const safety = sumByArea('safety');
+        const health = sumByArea('health');
+        const env = sumByArea('environment');
 
         return [
             {
@@ -2206,7 +2206,7 @@ export function DashboardCharts({
     // --- RENDERING HELPERS ---
     const renderObjectiveList = (data: any[]) => {
         return (
-            <div className="flex gap-4 overflow-x-auto pb-6 px-4 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent snap-x snap-mandatory">
+            <div className="flex flex-wrap gap-4 pb-6 px-4">
                 {data.map((obj, idx) => {
                     const donutData = [
                         { name: 'Cumplimiento', value: obj.percent, fill: obj.fill },
@@ -2227,7 +2227,7 @@ export function DashboardCharts({
                                     <Icon size={12} style={{ color: obj.fill }} />
                                     {obj.name}
                                 </h4>
-                                <p className="text-[8px] text-slate-400 font-bold uppercase mt-0.5 truncate max-w-full" title={obj.fullName}>{obj.fullName}</p>
+                                <p className="text-[8px] text-slate-400 font-bold uppercase mt-0.5 truncate max-w-full" title={obj.tooltip || obj.fullName}>{obj.fullName}</p>
                             </div>
                             <div className="flex-1 w-full relative flex items-center justify-center">
                                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -2560,7 +2560,7 @@ export function DashboardCharts({
                             </div>
                             <div>
                                 <h3 className="text-2xl font-black text-white tracking-tight">Indicadores de Accidentabilidad</h3>
-                                <p className="text-sm text-slate-400 font-bold">Resumen Estadístico Anual 2026</p>
+                                <p className="text-sm text-slate-400 font-bold">Resumen Estadístico Anual {currentYear}</p>
                             </div>
                         </div>
 
@@ -2584,26 +2584,43 @@ export function DashboardCharts({
                         </div>
                     </div>
 
-                    {/* 2. OBJECTIVES CHARTS (OBJ 01-05) */}
+                    {/* 2. OBJETIVOS DEL AÑO (SINCRONIZADO CON LA HERRAMIENTA OBJETIVOS DEL AÑO) */}
                     <div className="space-y-4">
-                        <div className="flex items-center gap-3 px-4">
-                            <div className="p-2 bg-emerald-500/20 rounded-lg">
-                                <Target size={18} className="text-emerald-500" />
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 bg-emerald-500/20 rounded-lg">
+                                    <Target size={18} className="text-emerald-500" />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-black text-white uppercase tracking-tight">
+                                        Objetivos del Año {currentYear}{' '}
+                                        {filteredYearObjectives.length > 0 && (
+                                            <span className="text-emerald-400">
+                                                ({filteredYearObjectives[0].name} - {filteredYearObjectives[filteredYearObjectives.length - 1].name})
+                                            </span>
+                                        )}
+                                    </h3>
+                                </div>
                             </div>
-                            <h3 className="text-lg font-black text-white uppercase tracking-tight">Objetivos de Gestión (OBJ 01 - 05)</h3>
+                            <a
+                                href="/objetivos"
+                                className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-3 py-1.5 rounded-xl transition-colors"
+                            >
+                                Gestionar Objetivos del Año →
+                            </a>
                         </div>
-                        {renderObjectiveList(mgmtData)}
-                    </div>
-
-                    {/* 3. FOLLOW-UP CHARTS (SEG 01-06) */}
-                    <div className="space-y-4 mt-8">
-                        <div className="flex items-center gap-3 px-4">
-                            <div className="p-2 bg-blue-500/20 rounded-lg">
-                                <ClipboardCheck size={18} className="text-blue-500" />
+                        {filteredYearObjectives.length > 0 ? (
+                            renderObjectiveList(filteredYearObjectives)
+                        ) : (
+                            <div className="mx-4 p-8 rounded-2xl bg-slate-900/60 border border-slate-800 text-center">
+                                <p className="text-sm font-bold text-slate-300">
+                                    No hay objetivos registrados en &ldquo;Objetivos del Año&rdquo; para {currentYear}.
+                                </p>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    Carga o registra tus objetivos en la herramienta Objetivos del Año para visualizar sus gráficas aquí.
+                                </p>
                             </div>
-                            <h3 className="text-lg font-black text-white uppercase tracking-tight">Seguimientos (SEG 01 - 06)</h3>
-                        </div>
-                        {renderObjectiveList(followupData)}
+                        )}
                     </div>
 
                     {/* 3. PERFORMANCE BY RESPONSIBLE (PREMIUM EXECUTIVE SECTION) */}
