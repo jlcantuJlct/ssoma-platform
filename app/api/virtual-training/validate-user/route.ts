@@ -23,13 +23,13 @@ export async function POST(req: NextRequest) {
         const inputWords = inputName.split(' ').filter((w) => w.length >= 2);
         const cleanDni = String(dni || '').replace(/[^0-9]/g, '').trim();
 
-        // Personal Nuevo (Nuevo Ingreso / Reingreso): no requiere estar registrado aún en el SCTR
-        if (personnelType === 'nuevo') {
+        // Personal Nuevo o Trabajos Especializados / Visita: no requiere estar registrado en el SCTR de CASA
+        if (personnelType === 'nuevo' || personnelType === 'visita') {
             if (cleanDni.length !== 8) {
                 return NextResponse.json({
                     success: true,
                     valid: false,
-                    error: 'Para Personal Nuevo / Reingreso, ingrese un número de DNI válido de 8 dígitos.'
+                    error: 'Ingrese un número de DNI válido de 8 dígitos.'
                 });
             }
             if (inputWords.length < 2) {
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
                     error: 'Por favor, ingrese sus apellidos y nombres completos según su DNI.'
                 });
             }
-            return NextResponse.json({ success: true, valid: true, personnelType: 'nuevo' });
+            return NextResponse.json({ success: true, valid: true, personnelType });
         }
 
         // Personal de Casa: validar contra la relación activa del SCTR

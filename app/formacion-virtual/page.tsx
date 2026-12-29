@@ -98,7 +98,7 @@ export default function FormacionVirtualLogin() {
 
     // Flujo de ingreso: DNI primero -> si ya existe perfil entra directo; si es nuevo pasa por Tipo -> Consentimiento -> Registro
     const [loginStep, setLoginStep] = useState<LoginStep>("dni");
-    const [personnelType, setPersonnelType] = useState<"casa" | "nuevo" | null>(null);
+    const [personnelType, setPersonnelType] = useState<"casa" | "nuevo" | "visita" | null>(null);
     const [checkingDni, setCheckingDni] = useState(false);
     const [identifyError, setIdentifyError] = useState("");
     const [returningProfile, setReturningProfile] = useState<any>(null);
@@ -487,7 +487,7 @@ export default function FormacionVirtualLogin() {
         e.preventDefault();
         setIdentifyError("");
         if (!personnelType) {
-            setIdentifyError("Seleccione si es Personal de Casa o Personal Nuevo / Reingreso.");
+            setIdentifyError("Seleccione si es Personal de Casa, Personal Nuevo o Personal de Trabajos Especializados / Visita.");
             return;
         }
         if (consentAccepted) {
@@ -946,6 +946,44 @@ export default function FormacionVirtualLogin() {
                                     </p>
                                 </div>
                             </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIdentifyError("");
+                                    setPersonnelType("visita");
+                                    setRole("Personal de trabajos especializados o visita");
+                                }}
+                                className={`w-full text-left p-4 rounded-2xl border-2 transition-all flex items-start gap-3.5 cursor-pointer ${
+                                    personnelType === "visita"
+                                        ? "border-sky-600 bg-sky-50/70 shadow-sm"
+                                        : "border-slate-200 hover:border-sky-300"
+                                }`}
+                            >
+                                <div
+                                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                                        personnelType === "visita"
+                                            ? "bg-sky-600 text-white"
+                                            : "bg-sky-100 text-sky-700"
+                                    }`}
+                                >
+                                    <Briefcase className="w-5 h-5" />
+                                </div>
+                                <div className="flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-sm sm:text-base font-black text-slate-800">
+                                            Personal de Trabajos Especializados o Visita
+                                        </h2>
+                                        {personnelType === "visita" && (
+                                            <CheckCircle className="w-5 h-5 text-sky-600 shrink-0" />
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-slate-600 mt-0.5">
+                                        Personal externo para{" "}
+                                        <strong>trabajos especializados o visita temporal</strong>.
+                                    </p>
+                                </div>
+                            </button>
                         </div>
 
                         {identifyError && (
@@ -1109,19 +1147,25 @@ export default function FormacionVirtualLogin() {
                             className={`mb-5 rounded-xl px-3 py-2.5 border flex items-center justify-between gap-2 text-xs ${
                                 personnelType === "nuevo"
                                     ? "bg-amber-50 border-amber-200 text-amber-900"
-                                    : "bg-indigo-50 border-indigo-200 text-indigo-900"
+                                    : personnelType === "visita"
+                                        ? "bg-sky-50 border-sky-200 text-sky-900"
+                                        : "bg-indigo-50 border-indigo-200 text-indigo-900"
                             }`}
                         >
                             <div className="flex items-center gap-2 min-w-0">
                                 {personnelType === "nuevo" ? (
                                     <UserPlus className="w-4 h-4 text-amber-600 shrink-0" />
+                                ) : personnelType === "visita" ? (
+                                    <Briefcase className="w-4 h-4 text-sky-600 shrink-0" />
                                 ) : (
                                     <Users className="w-4 h-4 text-indigo-600 shrink-0" />
                                 )}
                                 <span className="font-bold truncate">
                                     {personnelType === "nuevo"
                                         ? "Personal Nuevo (Nuevo Ingreso / Reingreso)"
-                                        : "Personal de Casa (Activo SCTR)"}
+                                        : personnelType === "visita"
+                                            ? "Personal de Trabajos Especializados o Visita"
+                                            : "Personal de Casa (Activo SCTR)"}
                                 </span>
                             </div>
                             <button
@@ -1195,7 +1239,9 @@ export default function FormacionVirtualLogin() {
                             <p className="text-xs text-slate-500 mt-2 mb-4">
                                 {personnelType === "nuevo"
                                     ? "Ingrese sus apellidos y nombres completos según su DNI (Nuevo Ingreso / Reingreso — no requiere SCTR)."
-                                    : "Debe coincidir con la lista oficial (SCTR)."}
+                                    : personnelType === "visita"
+                                        ? "Ingrese sus apellidos y nombres completos según su DNI (Trabajos Especializados o Visita — no requiere SCTR de CASA)."
+                                        : "Debe coincidir con la lista oficial (SCTR)."}
                             </p>
 
                             <label className="block text-sm font-bold text-slate-700 mb-2">
@@ -1234,6 +1280,9 @@ export default function FormacionVirtualLogin() {
                                     <option value="Trabajador de SSOMA">Trabajador de SSOMA</option>
                                     <option value="Sub comite">Sub comite</option>
                                     <option value="Brigadistas">Brigadistas</option>
+                                    <option value="Personal de trabajos especializados o visita">
+                                        Personal de trabajos especializados o visita
+                                    </option>
                                 </select>
                             </div>
 

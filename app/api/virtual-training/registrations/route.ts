@@ -217,7 +217,7 @@ export async function POST(req: NextRequest) {
             ? (prevConsent.consent_text || '')
             : (acceptedFlag ? (consentText || '') : null);
         const finalDriveUrl = alreadyConsented ? (prevConsent.consent_drive_url || null) : null;
-        const normalizedPersonnelType = personnelType === 'nuevo' ? 'nuevo' : 'casa';
+        const normalizedPersonnelType = personnelType === 'nuevo' ? 'nuevo' : personnelType === 'visita' ? 'visita' : 'casa';
 
         const result = await db.execute(
             `INSERT INTO virtual_training_registrations
