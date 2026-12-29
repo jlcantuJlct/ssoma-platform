@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { POST as generateExcel } from '@/app/api/export-excel/route';
-import { uploadBase64ToDrive, uploadBase64MapToDrive } from '@/lib/driveMedia';
+import { uploadBase64ToDrive, uploadBase64MapToDrive, resolveDriveMapToBase64, resolveDriveEvidenceToBase64 } from '@/lib/driveMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +51,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
             const checklistData = (isMach || isVeh || (typeof template === 'object' && !Array.isArray(template))) ? template : undefined;
             const metaData = (isMach || isVeh || row.module_name === 'Extintores' || row.module_name === 'Kit Antiderrame') ? answers : undefined;
 
+            const rawFotosDefectos = row.fotos_defectos_json ? JSON.parse(row.fotos_defectos_json) : (answers?.fotosDefectos || null);
+            const hydratedFotosDefectos = await resolveDriveMapToBase64(rawFotosDefectos);
+            const hydratedEvidenciaLev = await resolveDriveEvidenceToBase64(row.evidence);
+
             const mockReq = new Request(new URL('/api/export-excel', req.url).toString(), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -69,8 +73,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
                     kits: row.module_name === 'Kit Antiderrame' ? template : undefined,
                     isKitAntiderrameMatrix: row.module_name === 'Kit Antiderrame',
                     saveToDrive: false,
-                    fotosDefectos: row.fotos_defectos_json ? JSON.parse(row.fotos_defectos_json) : (answers?.fotosDefectos || null),
-                    evidenciaLevantamiento: row.evidence,
+                    fotosDefectos: hydratedFotosDefectos,
+                    evidenciaLevantamiento: hydratedEvidenciaLev,
                     comentarioLevantamiento: row.comentario
                 }),
             });
@@ -205,8 +209,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
                     kits: row.module_name === 'Kit Antiderrame' ? template : undefined,
                     isKitAntiderrameMatrix: row.module_name === 'Kit Antiderrame',
                     saveToDrive: true,
-                    fotosDefectos: row.fotos_defectos_json ? JSON.parse(row.fotos_defectos_json) : (answers?.fotosDefectos || null),
-                    evidenciaLevantamiento: evidence,
+                    fotosDefectos: await resolveDriveMapToBase64(row.fotos_defectos_json ? JSON.parse(row.fotos_defectos_json) : (answers?.fotosDefectos || null)),
+                    evidenciaLevantamiento: await resolveDriveEvidenceToBase64(evidence),
                     comentarioLevantamiento: comentario
                 }),
             });

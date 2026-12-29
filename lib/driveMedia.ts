@@ -99,3 +99,65 @@ export async function uploadBase64MapToDrive(
     }
     return out;
 }
+
+/**
+ * Descarga en memoria una URL de imagen de Google Drive (https://lh3.googleusercontent.com/d/...)
+ * y la convierte temporalmente a Data URL Base64 solo cuando se regenera un Excel de inspección.
+ */
+export async function resolveDriveUrlToBase64(value: string): Promise<string> {
+    if (!value || typeof value !== 'string') return value || '';
+    const trimmed = value.trim();
+    if (trimmed.startsWith('data:') || !/^https?:\/\//i.test(trimmed)) return trimmed;
+
+    const fetchUrl = trimmed.includes('drive.google.com')
+        ? toDirectDriveImageUrl(trimmed)
+        : trimmed;
+
+    try {
+        const res = await fetch(fetchUrl, { redirect: 'follow' });
+        if (!res.ok) return trimmed;
+        const ct = res.headers.get('content-type') || 'image/jpeg';
+        if (!ct.startsWith('image/')) return trimmed;
+        const buf = Buffer.from(await res.arrayBuffer());
+        return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
+    } catch {
+        return trimmed;
+    }
+}
+
+/**
+ * Hidrata en memoria un mapa de fotos ({ [key]: url | url[] }) o un string JSON de evidencias
+ * convirtiendo las URLs de Google Drive a Base64 para ExcelJS sin guardarlas en Supabase.
+ */
+export async function resolveDriveMapToBase64(
+    input: Record<string, any> | null | undefined
+): Promise<Record<string, any> | null> {
+    if (!input || typeof input !== 'object') return input ?? null;
+    const out: Record<string, any> = {};
+    for (const [key, val] of Object.entries(input)) {
+        if (Array.isArray(val)) {
+            out[key] = await Promise.all(val.map((item) => resolveDriveUrlToBase64(String(item || ''))));
+        } else if (typeof val === 'string') {
+            out[key] = await resolveDriveUrlToBase64(val);
+        } else {
+            out[key] = val;
+        }
+    }
+    return out;
+}
+
+export async function resolveDriveEvidenceToBase64(evidence: string | null | undefined): Promise<string> {
+    if (!evidence || typeof evidence !== 'string') return evidence || '';
+    const trimmed = evidence.trim();
+    if (trimmed.startsWith('{')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            const hydrated = await resolveDriveMapToBase64(parsed);
+            return JSON.stringify(hydrated || parsed);
+        } catch {
+            return trimmed;
+        }
+    }
+    return resolveDriveUrlToBase64(trimmed);
+}
+
