@@ -232,28 +232,30 @@ export function DashboardCharts({
     // --- ACCIDENTABILITY STATS ---
     const [accidentabilityStats, setAccidentabilityStats] = useState({ IF: 0, IS: 0, IA: 0, TasaInc: 0, FreqPrePat: 0, totalHHT: 0 });
     useEffect(() => {
-        const saved = localStorage.getItem(`accidentability_stats_${currentYear}`);
-        if (saved) {
-            try {
-                const data = JSON.parse(saved);
-                const getTotal = (key: string) => (data[key] || []).reduce((a: number, b: number) => a + b, 0);
+        let cancelled = false;
+        const applyStats = (data: any) => {
+            if (!data) {
+                if (!cancelled) setAccidentabilityStats({ IF: 0, IS: 0, IA: 0, TasaInc: 0, FreqPrePat: 0, totalHHT: 0 });
+                return;
+            }
+            const getTotal = (key: string) => (data[key] || []).reduce((a: number, b: number) => a + (Number(b) || 0), 0);
 
-                const totalHP = getTotal('HP');
-                const totalT = getTotal('T');
-                const avgT = totalT > 0 ? totalT / 12 : 0;
+            const totalHP = getTotal('HP');
+            const maxT = Math.max(...((data.T || [0]).map((v: any) => Number(v) || 0)));
 
-                const totalACDP = getTotal('ATT') + getTotal('APP') + getTotal('ATP') + getTotal('AM');
-                const totalTDP = getTotal('TDP');
-                const totalEO = getTotal('EO');
-                const totalEP = getTotal('EP');
+            const totalACDP = getTotal('ATT') + getTotal('APP') + getTotal('ATP') + getTotal('AM');
+            const totalTDP = getTotal('TDP');
+            const totalEO = getTotal('EO');
+            const totalEP = getTotal('EP');
 
-                const IF = totalHP > 0 ? (totalACDP * 1000000) / totalHP : 0;
-                const IS = totalHP > 0 ? (totalTDP * 1000000) / totalHP : 0;
-                const IA = (IF * IS) / 1000;
+            const IF = totalHP > 0 ? (totalACDP * 1000000) / totalHP : 0;
+            const IS = totalHP > 0 ? (totalTDP * 1000000) / totalHP : 0;
+            const IA = (IF * IS) / 1000;
 
-                const TasaInc = avgT > 0 ? (totalEO * 1000) / avgT : 0;
-                const FreqPrePat = avgT > 0 ? (totalEP * 1000) / avgT : 0;
+            const TasaInc = maxT > 0 ? (totalEO * 1000) / maxT : 0;
+            const FreqPrePat = maxT > 0 ? (totalEP * 1000) / maxT : 0;
 
+            if (!cancelled) {
                 setAccidentabilityStats({
                     IF: Number(IF.toFixed(2)),
                     IS: Number(IS.toFixed(2)),
@@ -262,11 +264,31 @@ export function DashboardCharts({
                     FreqPrePat: Number(FreqPrePat.toFixed(2)),
                     totalHHT: totalHP
                 });
-            } catch (e) {
-                console.error(e);
             }
-        }
-    }, [mode, currentYear]);
+        };
+
+        const loadAccStats = async () => {
+            const activeWs = typeof getActiveWorkspace === 'function' ? getActiveWorkspace() : (user?.workspace || 'Red Vial 6');
+            try {
+                const res = await fetch(`/api/accidentability-stats?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' });
+                const json = await res.json();
+                if (json.success && json.data) {
+                    localStorage.setItem(`accidentability_stats_${currentYear}`, JSON.stringify(json.data));
+                    applyStats(json.data);
+                    return;
+                }
+            } catch (e) {}
+
+            const saved = localStorage.getItem(`accidentability_stats_${currentYear}`);
+            if (saved) {
+                try { applyStats(JSON.parse(saved)); return; } catch (e) {}
+            }
+            applyStats(null);
+        };
+
+        loadAccStats();
+        return () => { cancelled = true; };
+    }, [mode, currentYear, user?.workspace]);
 
     const [deactivatedUsers, setDeactivatedUsers] = useState<Set<string>>(new Set());
 

@@ -23,7 +23,8 @@ type MonthlyData = {
 };
 
 export default function ReportsPage() {
-    const { user } = useAuth();
+    const { user, activeYear } = useAuth();
+    const activeWs = user?.workspace || 'Red Vial 6';
     // Initial State with 0s
     const initialData: MonthlyData = {
         EO: Array(12).fill(0),
@@ -47,7 +48,12 @@ export default function ReportsPage() {
     // External Works State
     const [otherWorks, setOtherWorks] = useState<string[]>(["PAD San Clemente", "PAD Chinchaysullo", "PAD 9 de Octubre", "San Antonio", "MP", "Longitudinal", "Peaje Jahuay"]);
     const [selectedExtWork, setSelectedExtWork] = useState<string>("PAD San Clemente");
-    const [selectedExtYear, setSelectedExtYear] = useState<number>(new Date().getFullYear());
+    const [selectedExtYear, setSelectedExtYear] = useState<number>(activeYear || new Date().getFullYear());
+    const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
+
+    useEffect(() => {
+        if (activeYear) setSelectedExtYear(activeYear);
+    }, [activeYear]);
     const [externalFiles, setExternalFiles] = useState<Record<string, string>>({});
 
     // Documents State
@@ -72,33 +78,60 @@ export default function ReportsPage() {
         zona: SSOMA_LOCATIONS[0],
     });
 
-    // Load from LocalStorage and DB
+    // Load from DB (primary) with LocalStorage fallback
     useEffect(() => {
-        const saved = localStorage.getItem(`accidentability_stats_${selectedExtYear}`);
-        if (saved) {
+        let cancelled = false;
+        setIsLoaded(false);
+        setHasDirtyEdits(false);
+
+        const loadStats = async () => {
             try {
-                const parsed = JSON.parse(saved);
-                setData({ ...initialData, ...parsed });
+                const res = await fetch(`/api/accidentability-stats?workspace=${encodeURIComponent(activeWs)}&year=${selectedExtYear}&_t=${Date.now()}`, { cache: 'no-store' });
+                const json = await res.json();
+                if (!cancelled && json.success && json.data) {
+                    const merged = { ...initialData, ...json.data };
+                    setData(merged);
+                    localStorage.setItem(`accidentability_stats_${selectedExtYear}`, JSON.stringify(merged));
+                } else if (!cancelled) {
+                    const saved = localStorage.getItem(`accidentability_stats_${selectedExtYear}`);
+                    if (saved) {
+                        try {
+                            setData({ ...initialData, ...JSON.parse(saved) });
+                        } catch {
+                            setData(initialData);
+                        }
+                    } else {
+                        setData(initialData);
+                    }
+                }
             } catch (e) {
-                console.error("Error parsing stats", e);
+                if (!cancelled) {
+                    const saved = localStorage.getItem(`accidentability_stats_${selectedExtYear}`);
+                    if (saved) {
+                        try { setData({ ...initialData, ...JSON.parse(saved) }); } catch { setData(initialData); }
+                    } else {
+                        setData(initialData);
+                    }
+                }
             }
-        } else {
-             setData(initialData);
-        }
-        
-        const savedWorks = localStorage.getItem('other_works_list_v4');
-        if (savedWorks) {
-            try { setOtherWorks(JSON.parse(savedWorks)); } catch (e) {}
-        }
 
-        const savedFiles = localStorage.getItem('other_works_files_v4');
-        if (savedFiles) {
-            try { setExternalFiles(JSON.parse(savedFiles)); } catch (e) {}
-        }
+            const savedWorks = localStorage.getItem('other_works_list_v4');
+            if (savedWorks) {
+                try { setOtherWorks(JSON.parse(savedWorks)); } catch (e) {}
+            }
 
-        fetchDocs();
-        setIsLoaded(true);
-    }, [selectedExtYear]);
+            const savedFiles = localStorage.getItem('other_works_files_v4');
+            if (savedFiles) {
+                try { setExternalFiles(JSON.parse(savedFiles)); } catch (e) {}
+            }
+
+            fetchDocs();
+            if (!cancelled) setIsLoaded(true);
+        };
+
+        loadStats();
+        return () => { cancelled = true; };
+    }, [selectedExtYear, activeWs]);
 
     const fetchDocs = async () => {
         setLoadingDocs(true);
@@ -112,17 +145,27 @@ export default function ReportsPage() {
         setLoadingDocs(false);
     };
 
-    // Save Data
+    // Save Data to LocalStorage + Cloud DB (debounced when edited)
     useEffect(() => {
-        if (isLoaded) {
-            localStorage.setItem(`accidentability_stats_${selectedExtYear}`, JSON.stringify(data));
-            localStorage.setItem('other_works_list_v4', JSON.stringify(otherWorks));
-            localStorage.setItem('other_works_files_v4', JSON.stringify(externalFiles));
-        }
-    }, [data, otherWorks, externalFiles, isLoaded, selectedExtYear]);
+        if (!isLoaded) return;
+        localStorage.setItem(`accidentability_stats_${selectedExtYear}`, JSON.stringify(data));
+        localStorage.setItem('other_works_list_v4', JSON.stringify(otherWorks));
+        localStorage.setItem('other_works_files_v4', JSON.stringify(externalFiles));
+
+        if (!hasDirtyEdits) return;
+        const timer = setTimeout(() => {
+            fetch('/api/accidentability-stats', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ workspace: activeWs, year: selectedExtYear, data })
+            }).catch(err => console.error('Error syncing accidentability stats:', err));
+        }, 600);
+        return () => clearTimeout(timer);
+    }, [data, otherWorks, externalFiles, isLoaded, selectedExtYear, activeWs, hasDirtyEdits]);
 
     const handleChange = (key: string, monthIndex: number, value: string) => {
         const numVal = Number(value) || 0;
+        setHasDirtyEdits(true);
         setData(prev => {
             const newData = { ...prev };
             newData[key] = [...prev[key]];
@@ -341,7 +384,7 @@ export default function ReportsPage() {
                                 <td className="p-2 border border-slate-700 font-medium sticky left-0 bg-slate-900">Nº Trabajadores (T)</td>
                                 <td className="p-2 border border-slate-700 text-center text-[10px] text-slate-500">...</td>
                                 {renderMonthCells('input', 'T')}
-                                <td className="p-2 border border-slate-700 text-center font-bold bg-slate-800/50">{getTotal('T')}</td>
+                                <td className="p-2 border border-slate-700 text-center font-bold bg-slate-800/50" title="Máximo valor mensual de trabajadores del año (F-SIG-011)">{Math.max(...(data.T || [0]))}</td>
                             </tr>
                             <tr>
                                 <td className="p-2 border border-slate-700 font-medium sticky left-0 bg-slate-900">Nº Trabajadores con Cáncer Prof.</td>
@@ -353,7 +396,7 @@ export default function ReportsPage() {
                                 <td className="p-2 border border-slate-700 font-medium sticky left-0 bg-slate-900">Horas hombre trabajadas (HP)</td>
                                 <td className="p-2 border border-slate-700 text-center text-[10px] text-slate-500">...</td>
                                 {renderMonthCells('input', 'HP')}
-                                <td className="p-2 border border-slate-700 text-center font-bold bg-slate-800/50">{getTotal('HP')}</td>
+                                <td className="p-2 border border-slate-700 text-center font-bold bg-slate-800/50">{getTotal('HP').toLocaleString()}</td>
                             </tr>
                             <tr className="bg-slate-950/30"><td colSpan={15} className="h-2"></td></tr>
                             <tr>
