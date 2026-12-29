@@ -63,6 +63,8 @@ export function DashboardCharts({
     const [residuosRecords, setResiduosRecords] = useState<any[]>([]);
     const [reporteAcRecords, setReporteAcRecords] = useState<any[]>([]);
     const [yearObjectives, setYearObjectives] = useState<any[]>([]);
+    const [pesajeRecords, setPesajeRecords] = useState<any[]>([]);
+    const [inspectionsSubprograms, setInspectionsSubprograms] = useState<any>(null);
 
     // --- AUTH CONTEXT ---
     const { user } = useAuth();
@@ -304,7 +306,7 @@ export function DashboardCharts({
                 const activeWs = typeof getActiveWorkspace === "function" ? getActiveWorkspace() : (user?.workspace || "Red Vial 6");
                 const [
                     progRes, inspRes, hhcRes, evRes, pmaRes, 
-                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes, objRes
+                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes, objRes, pesajeRes, inspSubRes
                 ] = await Promise.all([
                     fetch(`/api/annual-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ programData: {} })),
                     fetch(`/api/inspections?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
@@ -319,7 +321,9 @@ export function DashboardCharts({
                     fetch(`/api/risstma-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/training-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/reporte-ac-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ objetivos: [] }))
+                    fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ objetivos: [] })),
+                    fetch(`/api/pesaje-records?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/inspections-subprograms?workspace=${encodeURIComponent(activeWs)}`).then(r => r.json()).catch(() => ({ data: null }))
                 ]);
 
                 setProgramData(progRes.programData || {});
@@ -336,6 +340,8 @@ export function DashboardCharts({
                 setTrainingProgram(trainingRes.records || []);
                 setReporteAcRecords(racRes.records || []);
                 setYearObjectives(Array.isArray(objRes.objetivos) ? objRes.objetivos : []);
+                setPesajeRecords(pesajeRes.records || []);
+                setInspectionsSubprograms(inspSubRes.data || inspSubRes.subprograms || null);
 
                 // Load localStorage-only records (manifiesto + residuos)
                 try {
@@ -468,7 +474,7 @@ export function DashboardCharts({
     // Compute P/E per month using programData + fuzzy-matched real records
     // E matches the EXACT same totals shown in the Programa Anual sidebar
     const getObjectiveMonthlyStats = (objId?: string) => {
-        const monthlyData = Array(12).fill(0).map((_, i) => ({ name: MONTHS[i], P: 0, E: 0 }));
+        const monthlyData = Array(12).fill(0).map((_, i) => ({ name: MONTHS[i], P: 0, E: 0, fulfilled: 0 }));
 
         const normalizedId = objId
             ? (objId.includes('-') ? objId.replace('obj-', 'obj') : objId)
@@ -509,10 +515,13 @@ export function DashboardCharts({
                 simulacroRecords,
                 brigadistaRecords,
                 risstmaRecords,
-                reporteAcRecords
+                reporteAcRecords,
+                pesajeRecords,
+                inspectionsSubprograms
             );
             for (let i = 0; i < 12; i++) {
                 monthlyData[i].E += rawMonthly[i].E;
+                monthlyData[i].fulfilled += (rawMonthly[i].fulfilled ?? Math.min(rawMonthly[i].P, rawMonthly[i].E));
             }
         });
 
@@ -2050,25 +2059,29 @@ export function DashboardCharts({
         const stats = getObjectiveMonthlyStats(programId);
         let totalPlan = 0;
         let totalExec = 0;
+        let totalFulfilled = 0;
 
         if (selectedMonthsArray.length > 0) {
             selectedMonthsArray.forEach((mIdx) => {
                 if (stats[mIdx]) {
                     totalPlan += stats[mIdx].P;
                     totalExec += stats[mIdx].E;
+                    totalFulfilled += (stats[mIdx].fulfilled ?? Math.min(stats[mIdx].P, stats[mIdx].E));
                 }
             });
         } else if (currentMonth === -1) {
             totalPlan = stats.reduce((acc, curr) => acc + curr.P, 0);
             totalExec = stats.reduce((acc, curr) => acc + curr.E, 0);
+            totalFulfilled = stats.reduce((acc, curr) => acc + (curr.fulfilled ?? Math.min(curr.P, curr.E)), 0);
         } else if (stats[currentMonth]) {
             totalPlan = stats[currentMonth].P;
             totalExec = stats[currentMonth].E;
+            totalFulfilled = stats[currentMonth].fulfilled ?? Math.min(stats[currentMonth].P, stats[currentMonth].E);
         }
 
         let percent = 0;
         if (totalPlan > 0) {
-            percent = Math.round((totalExec / totalPlan) * 100);
+            percent = Math.round((totalFulfilled / totalPlan) * 100);
         } else if (totalExec > 0) {
             percent = 100;
         }

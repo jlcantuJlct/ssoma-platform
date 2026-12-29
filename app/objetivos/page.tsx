@@ -93,9 +93,12 @@ export default function ObjetivosPage() {
         brigadista: any[];
         risstma: any[];
         reporteAc: any[];
+        pesaje: any[];
+        inspectionsSubprograms: any;
     }>({
         programData: {}, inspections: [], hhc: [], evidence: [], pma: [],
-        ats: [], petar: [], desvio: [], simulacro: [], brigadista: [], risstma: [], reporteAc: []
+        ats: [], petar: [], desvio: [], simulacro: [], brigadista: [], risstma: [], reporteAc: [],
+        pesaje: [], inspectionsSubprograms: null
     });
 
     useEffect(() => {
@@ -136,7 +139,7 @@ export default function ObjetivosPage() {
                 const q = `workspace=${encodeURIComponent(activeWs)}&year=${activeYear}&_t=${Date.now()}`;
                 const [
                     objData, progRes, inspRes, hhcRes, evRes, pmaRes,
-                    atsRes, petarRes, desvioRes, simRes, briRes, risRes, racRes
+                    atsRes, petarRes, desvioRes, simRes, briRes, risRes, racRes, pesajeRes, inspSubRes
                 ] = await Promise.all([
                     fetch(`/api/objetivos?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
                     fetch(`/api/annual-program?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ programData: {} })),
@@ -151,6 +154,8 @@ export default function ObjetivosPage() {
                     fetch(`/api/brigadista-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/risstma-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/reporte-ac-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/pesaje-records?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/inspections-subprograms?${q}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ data: null })),
                 ]);
                 if (!cancelled) {
                     if (objData.success && Array.isArray(objData.objetivos)) {
@@ -171,6 +176,8 @@ export default function ObjetivosPage() {
                         brigadista: briRes.records || [],
                         risstma: risRes.records || [],
                         reporteAc: racRes.records || [],
+                        pesaje: pesajeRes.records || [],
+                        inspectionsSubprograms: inspSubRes.data || inspSubRes.subprograms || null,
                     });
                 }
             } catch (err) {
@@ -447,15 +454,19 @@ export default function ObjetivosPage() {
                 trackingData.simulacro,
                 trackingData.brigadista,
                 trackingData.risstma,
-                trackingData.reporteAc
+                trackingData.reporteAc,
+                trackingData.pesaje,
+                trackingData.inspectionsSubprograms
             );
             const mP = monthlyArr[selectedMonth]?.P || 0;
             const mE = monthlyArr[selectedMonth]?.E || 0;
-            const mPct = mP > 0 ? Math.min(100, Math.round((mE / mP) * 100)) : (mE > 0 ? 100 : 0);
+            const mF = monthlyArr[selectedMonth]?.fulfilled ?? Math.min(mP, mE);
+            const mPct = mP > 0 ? Math.min(100, Math.round((mF / mP) * 100)) : (mE > 0 ? 100 : 0);
 
             const aP = monthlyArr.reduce((acc, x) => acc + x.P, 0);
             const aE = monthlyArr.reduce((acc, x) => acc + x.E, 0);
-            const aPct = aP > 0 ? Math.min(100, Math.round((aE / aP) * 100)) : (aE > 0 ? 100 : 0);
+            const aF = monthlyArr.reduce((acc, x) => acc + (x.fulfilled ?? Math.min(x.P, x.E)), 0);
+            const aPct = aP > 0 ? Math.min(100, Math.round((aF / aP) * 100)) : (aE > 0 ? 100 : 0);
 
             map[prog.id] = {
                 monthly: { p: mP, e: mE, pct: mPct },
