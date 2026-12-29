@@ -2019,18 +2019,22 @@ export function DashboardCharts({
     // Data por Objetivo (CONECTADO AL PROGRAMA ANUAL)
     // Resolver inteligente de programa anual para cada objetivo registrado en "Objetivos del Año"
     const resolveProgramIdForObjective = (obj: any, idx: number): string => {
-        const text = `${obj?.indicador || ''} ${obj?.objetivo_estrategico || ''} ${obj?.perspectiva_casa || ''}`.toLowerCase();
-        if (text.includes('requisitos legales') || text.includes('matriz legal')) return 'obj8';
-        if (text.includes('mejora continua') || text.includes('auditoría') || text.includes('auditoria')) return 'obj9';
-        if (text.includes('emergencia') || text.includes('simulacro') || text.includes('brigada')) return 'obj6';
-        if (text.includes('ambiental') || text.includes('ambiente') || text.includes('residuos') || text.includes('pma')) return 'obj7';
-        if (text.includes('enfermedades ocupacionales') || text.includes('vigilancia de salud') || text.includes('vigilancia de la salud') || text.includes('emo') || text.includes('médico')) return 'obj5';
-        if (text.includes('actos y condiciones') || text.includes('peligros y') || text.includes('controlar los riesgos') || text.includes('iperc') || text.includes('ats')) return 'obj4';
-        if (text.includes('inspeccion') || text.includes('inspecciones')) return 'obj3';
-        if (text.includes('capacita') || text.includes('entrena') || text.includes('formación')) return 'obj2';
-        if (text.includes('scsst') || text.includes('comité') || text.includes('comite') || (text.includes('consulta') && text.includes('participación'))) return 'obj1';
-        if (obj?.matchedProgramId) return obj.matchedProgramId;
-        return `obj${idx + 1}`;
+        const matchText = (text: string): string | undefined => {
+            if (text.includes('requisitos legales') || text.includes('matriz legal')) return 'obj8';
+            if (text.includes('mejora continua') || text.includes('auditoría') || text.includes('auditoria')) return 'obj9';
+            if (text.includes('emergencia') || text.includes('simulacro') || text.includes('brigada')) return 'obj6';
+            if ((text.includes('inspeccion') || text.includes('inspecciones')) && (text.includes('condiciones inseguras') || text.includes('seguridad operacional') || text.includes('equipos pesados') || text.includes('continuas'))) return 'obj3';
+            if (text.includes('ambiental') || text.includes('ambiente') || text.includes('residuos') || text.includes('pma')) return 'obj7';
+            if (text.includes('enfermedades ocupacionales') || text.includes('vigilancia de salud') || text.includes('vigilancia de la salud') || text.includes('emo') || text.includes('médico')) return 'obj5';
+            if (text.includes('actos y condiciones') || text.includes('peligros y') || text.includes('controlar los riesgos') || text.includes('iperc') || text.includes('ats')) return 'obj4';
+            if (text.includes('inspeccion') || text.includes('inspecciones')) return 'obj3';
+            if (text.includes('capacita') || text.includes('entrena') || text.includes('formación')) return 'obj2';
+            if (text.includes('scsst') || text.includes('comité') || text.includes('comite') || (text.includes('consulta') && text.includes('participación'))) return 'obj1';
+            return undefined;
+        };
+        const objOnly = (obj?.objetivo_estrategico || '').toLowerCase();
+        const full = `${objOnly} ${obj?.indicador || ''} ${obj?.perspectiva_casa || ''}`.toLowerCase();
+        return matchText(objOnly) || matchText(full) || obj?.matchedProgramId || `obj${idx + 1}`;
     };
 
     const formatObjectiveCode = (rawCode: string | undefined, idx: number): string => {

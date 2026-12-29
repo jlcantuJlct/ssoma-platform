@@ -80,28 +80,22 @@ export default function ObjetivosPage() {
     const [editingItem, setEditingItem] = useState<ObjetivoEstrategicoItem | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
-    // Matcher inteligente con el Programa Anual
+    // Matcher inteligente con el Programa Anual (prioriza el texto del Objetivo Estratégico antes que palabras secundarias en Indicador/Perspectiva)
     const matchWithProgram = (objText: string, persText: string, indText: string): string | undefined => {
-        const full = `${objText} ${persText} ${indText}`.toLowerCase();
+        const matchText = (t: string): string | undefined => {
+            if (t.includes('requisitos legales') || t.includes('matriz legal')) return 'obj8';
+            if (t.includes('mejora continua') || t.includes('acciones correctivas') || t.includes('auditoría') || t.includes('auditoria')) return 'obj9';
+            if (t.includes('emergencia') || t.includes('simulacro') || t.includes('brigada') || t.includes('rescate')) return 'obj6';
+            if ((t.includes('inspeccion') || t.includes('inspecciones')) && (t.includes('condiciones inseguras') || t.includes('seguridad operacional') || t.includes('equipos pesados') || t.includes('continuas'))) return 'obj3';
+            if (t.includes('scsst') || t.includes('comité') || t.includes('comite') || (t.includes('consulta') && t.includes('participación'))) return 'obj1';
+            if (t.includes('capacita') || t.includes('entrena') || t.includes('formación') || t.includes('plan de capacitación')) return 'obj2';
+            if (t.includes('peligros y') || t.includes('controlar los riesgos') || t.includes('iperc') || t.includes('ats') || t.includes('actos y condiciones')) return 'obj4';
+            if (t.includes('enfermedades ocupacionales') || t.includes('vigilancia de salud') || t.includes('vigilancia de la salud') || t.includes('emo') || t.includes('médico')) return 'obj5';
+            if (t.includes('ambiental') || t.includes('ambiente') || t.includes('residuos') || t.includes('pma')) return 'obj7';
+            return undefined;
+        };
 
-        // Prioridad alta: objetivos específicos antes de palabras genéricas (ej. "requisitos legales" antes de "ambiente")
-        if (full.includes('requisitos legales') || full.includes('matriz legal')) return 'obj8';
-        if (full.includes('mejora continua') || full.includes('acciones correctivas') || full.includes('auditoría') || full.includes('auditoria')) return 'obj9';
-        if (full.includes('emergencia') || full.includes('simulacro') || full.includes('brigada') || full.includes('rescate')) return 'obj6';
-        // 1. SCSST / Comité
-        if (full.includes('scsst') || full.includes('comité') || full.includes('comite') || (full.includes('consulta') && full.includes('participación'))) return 'obj1';
-        // 2. Capacitación
-        if (full.includes('capacita') || full.includes('entrena') || full.includes('formación') || full.includes('plan de capacitación')) return 'obj2';
-        // 3. Inspecciones Seguridad
-        if ((full.includes('inspeccion') || full.includes('inspecciones')) && (full.includes('condiciones inseguras') || full.includes('seguridad operacional') || full.includes('equipos pesados'))) return 'obj3';
-        // 4. Reporte A/C / Peligros y Riesgos (TOP)
-        if (full.includes('peligros y') || full.includes('controlar los riesgos') || full.includes('iperc') || full.includes('ats') || full.includes('actos y condiciones')) return 'obj4';
-        // 5. EMO / Vigilancia de Salud
-        if (full.includes('enfermedades ocupacionales') || full.includes('vigilancia de salud') || full.includes('vigilancia de la salud') || full.includes('emo') || full.includes('médico')) return 'obj5';
-        // 7. Medio Ambiente / PMA
-        if (full.includes('ambiental') || full.includes('ambiente') || full.includes('residuos') || full.includes('pma')) return 'obj7';
-
-        return undefined;
+        return matchText((objText || '').toLowerCase()) || matchText(`${objText} ${indText} ${persText}`.toLowerCase());
     };
 
     // Cargar objetivos desde la BD (con cancelación para evitar que respuestas de otro año sobrescriban el actual)
