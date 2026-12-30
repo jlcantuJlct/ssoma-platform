@@ -55,6 +55,7 @@ type WasteWeightRecord = {
     weight: number;
     location: string;
     category: 'Peligroso' | 'No Peligroso' | 'RAEE';
+    movementType?: 'generacion' | 'disposicion';
     files: string[];
 };
 
@@ -100,6 +101,8 @@ export default function WasteManagementPage() {
     const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
     const [entryLocation, setEntryLocation] = useState('');
     const [multiWeights, setMultiWeights] = useState<Record<string, string>>({});
+    const [entryMovementAprov, setEntryMovementAprov] = useState<'generacion' | 'disposicion'>('generacion');
+    const [entryMovementPel, setEntryMovementPel] = useState<'generacion' | 'disposicion'>('generacion');
 
     // --- INDIVIDUAL EDIT MODAL STATE ---
     const [editingRecord, setEditingRecord] = useState<{
@@ -109,6 +112,7 @@ export default function WasteManagementPage() {
         weight: string;
         location: string;
         category: 'Peligroso' | 'No Peligroso' | 'RAEE';
+        movementType: 'generacion' | 'disposicion';
         files: string[];
     } | null>(null);
     const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -224,44 +228,82 @@ export default function WasteManagementPage() {
     }, [records]);
 
     const stats = useMemo(() => {
-        const totalWeight = records.filter(r => !isLiquidWaste(r.wasteType)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
-        const totalCilindros = records.filter(r => isLiquidWaste(r.wasteType)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
-        
+        const isDisp = (r: WasteWeightRecord) => r.movementType === 'disposicion';
+        const totalGeneratedTon = records.filter(r => !isLiquidWaste(r.wasteType) && !isDisp(r)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
+        const totalDisposedTon = records.filter(r => !isLiquidWaste(r.wasteType) && isDisp(r)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
+        const totalWeight = Math.max(0, totalGeneratedTon - totalDisposedTon);
+
+        const totalGenCilindros = records.filter(r => isLiquidWaste(r.wasteType) && !isDisp(r)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
+        const totalDispCilindros = records.filter(r => isLiquidWaste(r.wasteType) && isDisp(r)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
+        const totalCilindros = Math.max(0, totalGenCilindros - totalDispCilindros);
+
         const monthsMap: Record<string, any> = {};
-        
+
         records.forEach(r => {
             const month = r.date.substring(0, 7);
             if (!monthsMap[month]) {
-                monthsMap[month] = { name: month };
-                WASTE_CATEGORIES.forEach(cat => monthsMap[month][cat.label] = 0);
+                monthsMap[month] = {
+                    name: month,
+                    'DISPOSICIÓN APROVECHABLES': 0,
+                    'DISPOSICIÓN PELIGROSOS': 0,
+                    'DISPOSICIÓN LÍQUIDOS': 0,
+                };
+                WASTE_CATEGORIES.forEach(cat => (monthsMap[month][cat.label] = 0));
             }
-            monthsMap[month][r.wasteType] = (monthsMap[month][r.wasteType] || 0) + r.weight;
+            const w = Number(r.weight) || 0;
+            if (isDisp(r)) {
+                if (isLiquidWaste(r.wasteType)) {
+                    monthsMap[month]['DISPOSICIÓN LÍQUIDOS'] += w;
+                } else if (r.category === 'No Peligroso') {
+                    monthsMap[month]['DISPOSICIÓN APROVECHABLES'] += w;
+                } else {
+                    monthsMap[month]['DISPOSICIÓN PELIGROSOS'] += w;
+                }
+            } else {
+                monthsMap[month][r.wasteType] = (monthsMap[month][r.wasteType] || 0) + w;
+            }
         });
 
         const lineData = Object.values(monthsMap)
             .sort((a: any, b: any) => a.name.localeCompare(b.name))
             .slice(-12);
 
-        return { totalWeight, totalCilindros, lineData };
+        return {
+            totalWeight,
+            totalGeneratedTon,
+            totalDisposedTon,
+            totalCilindros,
+            totalGenCilindros,
+            totalDispCilindros,
+            lineData
+        };
     }, [records]);
 
     const yearlyMatrix = useMemo(() => {
         const currentYear = new Date().getFullYear().toString();
         const matrix = WASTE_CATEGORIES.map(cat => {
-            const row: any = { label: cat.label, type: cat.type, color: cat.color, unit: cat.unit, total: 0 };
-            for(let i=1; i<=12; i++) {
+            const row: any = { label: cat.label, type: cat.type, color: cat.color, unit: cat.unit, total: 0, disposed: 0, saldo: 0 };
+            for (let i = 1; i <= 12; i++) {
                 row[`m${i}`] = 0;
+                row[`d${i}`] = 0;
             }
             return row;
         });
 
         records.forEach(r => {
             if (r.date.startsWith(currentYear)) {
-                const month = parseInt(r.date.split('-')[1]);
+                const month = parseInt(r.date.split('-')[1], 10);
                 const row = matrix.find(m => m.label === r.wasteType);
-                if (row) {
-                    row[`m${month}`] += r.weight;
-                    row.total += r.weight;
+                if (row && month >= 1 && month <= 12) {
+                    const w = Number(r.weight) || 0;
+                    if (r.movementType === 'disposicion') {
+                        row[`d${month}`] += w;
+                        row.disposed += w;
+                    } else {
+                        row[`m${month}`] += w;
+                        row.total += w;
+                    }
+                    row.saldo = Math.max(0, row.total - row.disposed);
                 }
             }
         });
@@ -542,6 +584,7 @@ export default function WasteManagementPage() {
             return;
         }
 
+        const activeMovement: 'generacion' | 'disposicion' = wasteTypeFilter === 'No Peligroso' ? entryMovementAprov : entryMovementPel;
         const newEntries: WasteWeightRecord[] = [];
         const relevantCategories = WASTE_CATEGORIES.filter(c => 
             wasteTypeFilter === 'No Peligroso' ? c.type === 'No Peligroso' : c.type !== 'No Peligroso'
@@ -557,6 +600,7 @@ export default function WasteManagementPage() {
                     weight: Number(weight),
                     location: entryLocation,
                     category: (cat?.type as any) || 'No Peligroso',
+                    movementType: activeMovement,
                     files: files
                 });
             }
@@ -596,6 +640,7 @@ export default function WasteManagementPage() {
             weight: String(record.weight ?? ''),
             location: record.location || '',
             category: record.category || 'No Peligroso',
+            movementType: record.movementType === 'disposicion' ? 'disposicion' : 'generacion',
             files: Array.isArray(record.files) ? [...record.files] : [],
         });
     };
@@ -663,6 +708,7 @@ export default function WasteManagementPage() {
             weight: parsedWeight,
             location: editingRecord.location,
             category: (cat?.type as any) || editingRecord.category || 'No Peligroso',
+            movementType: editingRecord.movementType || 'generacion',
             files: editingRecord.files || [],
         };
 
@@ -825,10 +871,16 @@ export default function WasteManagementPage() {
                                 </p>
                             </div>
                             <div className="bg-slate-950/50 p-6 rounded-2xl border border-slate-800 text-center min-w-[200px]">
-                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Peso Total Acumulado (Ton)</p>
+                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Saldo en Acopio (Ton)</p>
                             <p className="text-4xl font-black text-emerald-400">{stats.totalWeight.toFixed(3)} <span className="text-sm">Ton</span></p>
-                            {stats.totalCilindros > 0 && (
-                                <p className="text-[11px] font-bold text-sky-400 mt-0.5">+ {fmtQty(stats.totalCilindros, 'cilindro', true)} cilindros (Líquidos)</p>
+                            <div className="flex flex-wrap justify-end gap-3 text-[10px] font-bold mt-1">
+                                <span className="text-slate-400">Gen: <strong className="text-white">{stats.totalGeneratedTon.toFixed(3)} Ton</strong></span>
+                                <span className="text-sky-400">Disp: <strong>{stats.totalDisposedTon.toFixed(3)} Ton</strong></span>
+                            </div>
+                            {(stats.totalGenCilindros > 0 || stats.totalDispCilindros > 0) && (
+                                <p className="text-[10px] font-bold text-sky-400 mt-0.5">
+                                    Líquidos: {fmtQty(stats.totalCilindros, 'cilindro', true)} cil. saldo (Gen: {fmtQty(stats.totalGenCilindros, 'cilindro', true)} / Disp: {fmtQty(stats.totalDispCilindros, 'cilindro', true)})
+                                </p>
                             )}
                             </div>
                         </div>
@@ -923,8 +975,7 @@ export default function WasteManagementPage() {
                     </div>
 
                                         {/* Accumulation Summary Matrix Split */}
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                        
+                    <div className="space-y-6">
                         {/* Non-Hazardous Summary */}
                         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 shadow-xl overflow-x-auto">
                             <h3 className="text-emerald-400 font-black text-sm uppercase tracking-widest mb-6 flex items-center gap-2">
@@ -946,45 +997,78 @@ export default function WasteManagementPage() {
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">OCT</th>
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">NOV</th>
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">DIC</th>
-                                        <th className="pb-3 text-right pr-2 text-[9px] text-emerald-400">TOTAL</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-emerald-400">GENERADO</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-sky-400">DISPUESTO</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-amber-400">SALDO</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800">
                                     {yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').map((row: any, idx: number) => (
                                         <tr key={idx} className="group hover:bg-slate-800/30 transition-colors">
-                                            <td className="py-2 pl-2 sticky left-0 bg-slate-900 group-hover:bg-slate-800 transition-colors z-10">
+                                            <td className="py-2.5 pl-2 sticky left-0 bg-slate-900 group-hover:bg-slate-800 transition-colors z-10">
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-1.5 h-6 rounded-full" style={{ backgroundColor: row.color }} />
                                                     <span className="font-bold text-white text-xs">{row.label}</span>
                                                 </div>
                                             </td>
-                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
-                                                <td key={m} className="py-3 text-center">
-                                                    <span className={`text-[10px] font-mono font-bold ${row[`m${m}`] > 0 ? 'text-white' : 'text-slate-600'}`}>
-                                                        {fmtQty(row[`m${m}`], row.unit)}
-                                                    </span>
-                                                </td>
-                                            ))}
-                                            <td className="py-2 text-right pr-2 bg-emerald-500/5">
-                                                <span className="text-sm font-black text-emerald-400">{fmtQty(row.total, row.unit, true)} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => {
+                                                const gVal = row[`m${m}`] || 0;
+                                                const dVal = row[`d${m}`] || 0;
+                                                return (
+                                                    <td key={m} className="py-2.5 text-center" title={`Generado: ${fmtQty(gVal, row.unit, true)} ${row.unit} | Dispuesto: ${fmtQty(dVal, row.unit, true)} ${row.unit}`}>
+                                                        <div className="flex flex-col items-center leading-tight">
+                                                            <span className={`text-[10px] font-mono font-bold ${gVal > 0 ? 'text-white' : 'text-slate-600'}`}>
+                                                                {fmtQty(gVal, row.unit)}
+                                                            </span>
+                                                            {dVal > 0 && (
+                                                                <span className="text-[9px] font-mono font-bold text-sky-400">
+                                                                    -{fmtQty(dVal, row.unit)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                );
+                                            })}
+                                            <td className="py-2.5 text-right pr-2 bg-emerald-500/5">
+                                                <span className="text-xs font-black text-emerald-400">{fmtQty(row.total, row.unit, true)} <span className="text-[9px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            </td>
+                                            <td className="py-2.5 text-right pr-2 bg-sky-500/5">
+                                                <span className="text-xs font-black text-sky-400">{fmtQty(row.disposed, row.unit, true)} <span className="text-[9px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            </td>
+                                            <td className="py-2.5 text-right pr-2 bg-amber-500/10">
+                                                <span className="text-xs font-black text-amber-300">{fmtQty(row.saldo, row.unit, true)} <span className="text-[9px] text-slate-400 font-normal">{row.unit}</span></span>
                                             </td>
                                         </tr>
                                     ))}
                                     {/* Total Row */}
                                     <tr className="bg-slate-800/50">
-                                        <td className="py-2 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL APROVECHABLES</td>
+                                        <td className="py-2.5 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL APROVECHABLES (Ton)</td>
                                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => {
-                                            const colTotal = yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r[`m${m}`], 0);
+                                            const colGen = yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + (r[`m${m}`] || 0), 0);
+                                            const colDisp = yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + (r[`d${m}`] || 0), 0);
                                             return (
-                                                <td key={m} className="py-3 text-center">
-                                                    <span className={`text-[10px] font-mono font-black ${colTotal > 0 ? 'text-emerald-400' : 'text-slate-600'}`}>
-                                                        {fmtQty(colTotal, 'Ton')}
-                                                    </span>
+                                                <td key={m} className="py-2.5 text-center">
+                                                    <div className="flex flex-col items-center leading-tight">
+                                                        <span className={`text-[10px] font-mono font-black ${colGen > 0 ? 'text-emerald-400' : 'text-slate-600'}`}>
+                                                            {fmtQty(colGen, 'Ton')}
+                                                        </span>
+                                                        {colDisp > 0 && (
+                                                            <span className="text-[9px] font-mono font-black text-sky-400">
+                                                                -{fmtQty(colDisp, 'Ton')}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             );
                                         })}
-                                        <td className="py-2 text-right pr-2 font-black text-emerald-400 text-sm">
-                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[10px] text-slate-400 font-normal">Ton</span>
+                                        <td className="py-2.5 text-right pr-2 font-black text-emerald-400 text-xs">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
+                                        </td>
+                                        <td className="py-2.5 text-right pr-2 font-black text-sky-400 text-xs">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.disposed, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
+                                        </td>
+                                        <td className="py-2.5 text-right pr-2 font-black text-amber-300 text-xs bg-amber-500/10">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.saldo, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1012,45 +1096,78 @@ export default function WasteManagementPage() {
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">OCT</th>
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">NOV</th>
                                         <th className="pb-3 text-center px-0.5 text-[8px] sm:text-[9px]">DIC</th>
-                                        <th className="pb-3 text-right pr-2 text-[9px] text-red-400">TOTAL</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-red-400">GENERADO</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-sky-400">DISPUESTO</th>
+                                        <th className="pb-3 text-right pr-2 text-[9px] text-amber-400">SALDO</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800">
                                     {yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso').map((row: any, idx: number) => (
                                         <tr key={idx} className="group hover:bg-slate-800/30 transition-colors">
-                                            <td className="py-2 pl-2 sticky left-0 bg-slate-900 group-hover:bg-slate-800 transition-colors z-10">
+                                            <td className="py-2.5 pl-2 sticky left-0 bg-slate-900 group-hover:bg-slate-800 transition-colors z-10">
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-1.5 h-6 rounded-full" style={{ backgroundColor: row.color }} />
                                                     <span className="font-bold text-white text-xs">{row.label}</span>
                                                 </div>
                                             </td>
-                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
-                                                <td key={m} className="py-3 text-center">
-                                                    <span className={`text-[10px] font-mono font-bold ${row[`m${m}`] > 0 ? 'text-white' : 'text-slate-600'}`}>
-                                                        {fmtQty(row[`m${m}`], row.unit)}
-                                                    </span>
-                                                </td>
-                                            ))}
-                                            <td className="py-2 text-right pr-2 bg-red-500/5">
-                                                <span className="text-sm font-black text-red-400">{fmtQty(row.total, row.unit, true)} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => {
+                                                const gVal = row[`m${m}`] || 0;
+                                                const dVal = row[`d${m}`] || 0;
+                                                return (
+                                                    <td key={m} className="py-2.5 text-center" title={`Generado: ${fmtQty(gVal, row.unit, true)} ${row.unit} | Dispuesto: ${fmtQty(dVal, row.unit, true)} ${row.unit}`}>
+                                                        <div className="flex flex-col items-center leading-tight">
+                                                            <span className={`text-[10px] font-mono font-bold ${gVal > 0 ? 'text-white' : 'text-slate-600'}`}>
+                                                                {fmtQty(gVal, row.unit)}
+                                                            </span>
+                                                            {dVal > 0 && (
+                                                                <span className="text-[9px] font-mono font-bold text-sky-400">
+                                                                    -{fmtQty(dVal, row.unit)}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                );
+                                            })}
+                                            <td className="py-2.5 text-right pr-2 bg-red-500/5">
+                                                <span className="text-xs font-black text-red-400">{fmtQty(row.total, row.unit, true)} <span className="text-[9px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            </td>
+                                            <td className="py-2.5 text-right pr-2 bg-sky-500/5">
+                                                <span className="text-xs font-black text-sky-400">{fmtQty(row.disposed, row.unit, true)} <span className="text-[9px] text-slate-500 font-normal">{row.unit}</span></span>
+                                            </td>
+                                            <td className="py-2.5 text-right pr-2 bg-amber-500/10">
+                                                <span className="text-xs font-black text-amber-300">{fmtQty(row.saldo, row.unit, true)} <span className="text-[9px] text-slate-400 font-normal">{row.unit}</span></span>
                                             </td>
                                         </tr>
                                     ))}
                                     {/* Total Row */}
                                     <tr className="bg-slate-800/50">
-                                        <td className="py-2 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL PELIGROSOS (Ton)</td>
+                                        <td className="py-2.5 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL PELIGROSOS (Ton)</td>
                                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => {
-                                            const colTotal = yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r[`m${m}`], 0);
+                                            const colGen = yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + (r[`m${m}`] || 0), 0);
+                                            const colDisp = yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + (r[`d${m}`] || 0), 0);
                                             return (
-                                                <td key={m} className="py-3 text-center">
-                                                    <span className={`text-[10px] font-mono font-black ${colTotal > 0 ? 'text-red-400' : 'text-slate-600'}`}>
-                                                        {fmtQty(colTotal, 'Ton')}
-                                                    </span>
+                                                <td key={m} className="py-2.5 text-center">
+                                                    <div className="flex flex-col items-center leading-tight">
+                                                        <span className={`text-[10px] font-mono font-black ${colGen > 0 ? 'text-red-400' : 'text-slate-600'}`}>
+                                                            {fmtQty(colGen, 'Ton')}
+                                                        </span>
+                                                        {colDisp > 0 && (
+                                                            <span className="text-[9px] font-mono font-black text-sky-400">
+                                                                -{fmtQty(colDisp, 'Ton')}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             );
                                         })}
-                                        <td className="py-2 text-right pr-2 font-black text-red-400 text-sm">
-                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[10px] text-slate-400 font-normal">Ton</span>
+                                        <td className="py-2.5 text-right pr-2 font-black text-red-400 text-xs">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
+                                        </td>
+                                        <td className="py-2.5 text-right pr-2 font-black text-sky-400 text-xs">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r.disposed, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
+                                        </td>
+                                        <td className="py-2.5 text-right pr-2 font-black text-amber-300 text-xs bg-amber-500/10">
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r.saldo, 0), 'Ton', true)} <span className="text-[9px] text-slate-400 font-normal">Ton</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1077,9 +1194,25 @@ export default function WasteManagementPage() {
                         {/* LEFT: Aprovechables Form */}
                         <div className="xl:col-span-1 space-y-6">
                             <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-6 shadow-xl transition-all">
-                                <h3 className="text-emerald-400 font-black uppercase text-xs tracking-widest mb-6 flex items-center gap-2">
+                                <h3 className="text-emerald-400 font-black uppercase text-xs tracking-widest mb-3 flex items-center gap-2">
                                     <Plus size={16} /> Pesaje Aprovechables
                                 </h3>
+                                <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEntryMovementAprov('generacion')}
+                                        className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${entryMovementAprov === 'generacion' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                                    >
+                                        + Generación
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEntryMovementAprov('disposicion')}
+                                        className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${entryMovementAprov === 'disposicion' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                                    >
+                                        − Disposición
+                                    </button>
+                                </div>
 
                                 <form onSubmit={e => handleSubmit(e, 'No Peligroso')} className="space-y-6">
                                     <div className="space-y-3">
@@ -1119,7 +1252,7 @@ export default function WasteManagementPage() {
                                     </div>
 
                                     <button type="submit" disabled={isUploading} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50">
-                                        {isUploading ? "Subiendo..." : <><Save size={18} /> Guardar Aprovechables</>}
+                                        {isUploading ? "Subiendo..." : <><Save size={18} /> {entryMovementAprov === 'disposicion' ? 'Registrar Disposición' : 'Guardar Generación'}</>}
                                     </button>
                                 </form>
                             </div>
@@ -1146,6 +1279,7 @@ export default function WasteManagementPage() {
                                         {WASTE_CATEGORIES.filter(c => c.type === 'No Peligroso').map(cat => (
                                             <Line key={cat.id} type="monotone" dataKey={cat.label} stroke={cat.color} strokeWidth={2} dot={{ r: 3 }} name={cat.label} />
                                         ))}
+                                        <Line type="monotone" dataKey="DISPOSICIÓN APROVECHABLES" stroke="#38bdf8" strokeWidth={3} strokeDasharray="5 4" dot={{ r: 4 }} name="DISPOSICIÓN (Ton)" />
                                     </LineChart>
                                 </ResponsiveContainer>
                             </div>
@@ -1181,6 +1315,8 @@ export default function WasteManagementPage() {
                                                 name={cat.label}
                                             />
                                         ))}
+                                        <Line yAxisId="ton" type="monotone" dataKey="DISPOSICIÓN PELIGROSOS" stroke="#f59e0b" strokeWidth={3} strokeDasharray="5 4" dot={{ r: 4 }} name="DISPOSICIÓN PEL. (Ton)" />
+                                        <Line yAxisId="cil" type="monotone" dataKey="DISPOSICIÓN LÍQUIDOS" stroke="#22d3ee" strokeWidth={2.5} strokeDasharray="4 4" dot={{ r: 3 }} name="DISPOSICIÓN LÍQ. (cil)" />
                                     </LineChart>
                                 </ResponsiveContainer>
                             </div>
@@ -1461,7 +1597,7 @@ export default function WasteManagementPage() {
                                                         <td className="py-4 pl-1 text-xs font-mono text-slate-300">{r.date}</td>
                                                         <td className="py-4 text-xs font-bold text-white">{r.wasteType}</td>
                                                         <td className="py-4 text-right pr-3 text-xs font-mono font-black text-emerald-400 whitespace-nowrap">
-                                                            {fmtQty(Number(r.weight), catDef?.unit || 'Ton', true)} <span className="text-[9px] text-slate-500 font-normal">{catDef?.unit || 'Ton'}</span>
+                                                            <span className={`inline-block mr-1.5 px-1.5 py-0.5 rounded text-[8px] font-black uppercase ${r.movementType === 'disposicion' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'}`}>{r.movementType === 'disposicion' ? 'Disp.' : 'Gen.'}</span>{r.movementType === 'disposicion' ? '-' : ''}{fmtQty(Number(r.weight), catDef?.unit || 'Ton', true)} <span className="text-[9px] text-slate-500 font-normal">{catDef?.unit || 'Ton'}</span>
                                                         </td>
                                                         <td className="py-4 text-xs text-slate-400">{r.location}</td>
                                                         <td className="py-4 text-center">
@@ -1503,12 +1639,28 @@ export default function WasteManagementPage() {
                         {/* RIGHT: Peligrosos Form */}
                         <div className="xl:col-span-1 space-y-6">
                             <div className="bg-slate-900 border border-red-500/30 rounded-3xl p-6 shadow-xl transition-all">
-                                <h3 className="text-red-400 font-black uppercase text-xs tracking-widest mb-6 flex items-center justify-between">
+                                <h3 className="text-red-400 font-black uppercase text-xs tracking-widest mb-3 flex items-center justify-between">
                                     <span className="flex items-center gap-2">
-                                        <AlertTriangle size={16} /> 
+                                        <AlertTriangle size={16} />
                                         Pesaje Peligrosos
                                     </span>
                                 </h3>
+                                <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEntryMovementPel('generacion')}
+                                        className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${entryMovementPel === 'generacion' ? 'bg-red-700 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                                    >
+                                        + Generación
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEntryMovementPel('disposicion')}
+                                        className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${entryMovementPel === 'disposicion' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
+                                    >
+                                        − Disposición
+                                    </button>
+                                </div>
 
                                 <form onSubmit={e => handleSubmit(e, 'Peligroso')} className="space-y-6">
                                     <div className="space-y-3">
@@ -1541,7 +1693,7 @@ export default function WasteManagementPage() {
                                     </div>
 
                                     <button type="submit" disabled={isUploading} className="w-full bg-red-700 hover:bg-red-600 text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2">
-                                        {isUploading ? "Subiendo..." : <><Save size={18} /> Guardar Peligrosos</>}
+                                        {isUploading ? "Subiendo..." : <><Save size={18} /> {entryMovementPel === 'disposicion' ? 'Registrar Disposición' : 'Guardar Generación'}</>}
                                     </button>
                                 </form>
                             </div>
@@ -1601,6 +1753,25 @@ export default function WasteManagementPage() {
                                     />
                                 </div>
 
+                                <div className="space-y-1.5 sm:col-span-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Tipo de Movimiento</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingRecord(prev => prev ? { ...prev, movementType: 'generacion' } : null)}
+                                            className={`py-2 rounded-xl text-xs font-black uppercase border transition-all ${editingRecord.movementType === 'generacion' ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-400'}`}
+                                        >
+                                            + Generación
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingRecord(prev => prev ? { ...prev, movementType: 'disposicion' } : null)}
+                                            className={`py-2 rounded-xl text-xs font-black uppercase border transition-all ${editingRecord.movementType === 'disposicion' ? 'bg-sky-600/20 border-sky-500 text-sky-300' : 'bg-slate-950 border-slate-800 text-slate-400'}`}
+                                        >
+                                            − Disposición
+                                        </button>
+                                    </div>
+                                </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                                         <Scale size={12} className="text-emerald-400" />

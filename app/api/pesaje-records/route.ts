@@ -20,10 +20,12 @@ async function ensureTable() {
             category VARCHAR(50),
             files JSONB DEFAULT '[]'::jsonb,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            workspace VARCHAR(100) DEFAULT 'Red Vial 6'
+            workspace VARCHAR(100) DEFAULT 'Red Vial 6',
+            movement_type VARCHAR(20) DEFAULT 'generacion'
         )
     `);
     try { await db.execute("ALTER TABLE pesaje_records ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch(e) {}
+    try { await db.execute("ALTER TABLE pesaje_records ADD COLUMN movement_type VARCHAR(20) DEFAULT 'generacion'"); } catch(e) {}
 }
 
 // ── BACKUP AUTOMÁTICO A GOOGLE DRIVE ────────────────────────────────────────
@@ -92,6 +94,7 @@ export async function GET(req: NextRequest) {
             weight: Number(r.weight),
             location: r.location,
             category: r.category,
+            movementType: r.movement_type === 'disposicion' ? 'disposicion' : 'generacion',
             files: r.files ? (typeof r.files === 'string' ? JSON.parse(r.files) : r.files) : []
         }));
 
@@ -114,9 +117,10 @@ export async function POST(req: NextRequest) {
                 const r = body.record;
                 if (!r) throw new Error('Falta el record para CREATE');
 
+                const movType = r.movementType === 'disposicion' ? 'disposicion' : 'generacion';
                 const res = await db.execute(
-                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files, workspace)
-                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files, workspace, movement_type)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
                     [
                         r.date || '',
                         r.wasteType || '',
@@ -124,7 +128,8 @@ export async function POST(req: NextRequest) {
                         r.location || '',
                         r.category || '',
                         JSON.stringify(r.files || []),
-                        workspace
+                        workspace,
+                        movType
                     ]
                 );
                 const newId = res.rows?.[0]?.id || res.rows?.[0]?.lastInsertRowid;
@@ -139,9 +144,10 @@ export async function POST(req: NextRequest) {
                 const r = body.record;
                 if (!r || !r.id) throw new Error('Falta el record o su ID para UPDATE');
 
+                const movType = r.movementType === 'disposicion' ? 'disposicion' : 'generacion';
                 await db.execute(
                     `UPDATE pesaje_records 
-                     SET date = ?, waste_type = ?, weight = ?, location = ?, category = ?, files = ?
+                     SET date = ?, waste_type = ?, weight = ?, location = ?, category = ?, files = ?, movement_type = ?
                      WHERE id = ?`,
                     [
                         r.date || '',
@@ -150,6 +156,7 @@ export async function POST(req: NextRequest) {
                         r.location || '',
                         r.category || '',
                         JSON.stringify(r.files || []),
+                        movType,
                         r.id
                     ]
                 );
@@ -208,9 +215,10 @@ export async function POST(req: NextRequest) {
             let count = 0;
             const insertedRecords: any[] = [];
             for (const r of body.records) {
+                const movType = r.movementType === 'disposicion' ? 'disposicion' : 'generacion';
                 const res = await db.execute(
-                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files, workspace)
-                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                    `INSERT INTO pesaje_records (date, waste_type, weight, location, category, files, workspace, movement_type)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
                     [
                         r.date || '',
                         r.wasteType || '',
@@ -218,7 +226,8 @@ export async function POST(req: NextRequest) {
                         r.location || '',
                         r.category || '',
                         JSON.stringify(r.files || []),
-                        workspace
+                        workspace,
+                        movType
                     ]
                 );
                 const newId = res.rows?.[0]?.id || res.rows?.[0]?.lastInsertRowid;
