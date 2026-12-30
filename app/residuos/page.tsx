@@ -59,23 +59,32 @@ type WasteWeightRecord = {
 };
 
 const WASTE_CATEGORIES = [
-    // No Peligrosos (Aprovechables)
-    { id: 'metalicos', label: 'RESIDUOS METALICOS', type: 'No Peligroso', color: '#64748b', unit: 'kg' },
-    { id: 'papel_carton', label: 'PAPELES Y CARTONES', type: 'No Peligroso', color: '#3b82f6', unit: 'kg' },
-    { id: 'plasticos', label: 'PLASTICOS', type: 'No Peligroso', color: '#10b981', unit: 'kg' },
-    { id: 'vidrio', label: 'VIDRIO', type: 'No Peligroso', color: '#06b6d4', unit: 'kg' },
-    { id: 'comida', label: 'RESIDUOS DE COMIDA', type: 'No Peligroso', color: '#f59e0b', unit: 'kg' },
-    { id: 'madera', label: 'RESIDUOS DE MADERA', type: 'No Peligroso', color: '#8b5cf6', unit: 'kg' },
-    { id: 'no_aprovechable', label: 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', color: '#ef4444', unit: 'kg' },
+    // No Peligrosos (Aprovechables) - en Toneladas (Ton)
+    { id: 'metalicos', label: 'RESIDUOS METALICOS', type: 'No Peligroso', color: '#64748b', unit: 'Ton' },
+    { id: 'papel_carton', label: 'PAPELES Y CARTONES', type: 'No Peligroso', color: '#3b82f6', unit: 'Ton' },
+    { id: 'plasticos', label: 'PLASTICOS', type: 'No Peligroso', color: '#10b981', unit: 'Ton' },
+    { id: 'vidrio', label: 'VIDRIO', type: 'No Peligroso', color: '#06b6d4', unit: 'Ton' },
+    { id: 'comida', label: 'RESIDUOS DE COMIDA', type: 'No Peligroso', color: '#f59e0b', unit: 'Ton' },
+    { id: 'madera', label: 'RESIDUOS DE MADERA', type: 'No Peligroso', color: '#8b5cf6', unit: 'Ton' },
+    { id: 'no_aprovechable', label: 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', color: '#ef4444', unit: 'Ton' },
     
-    // Peligrosos y Especiales
-    { id: 'trapos', label: 'TRAPOS INDUSTRIALES', type: 'Peligroso', color: '#991b1b', unit: 'kg' },
-    { id: 'tierra', label: 'TIERRA CONTAMINADA', type: 'Peligroso', color: '#78350f', unit: 'kg' },
-    { id: 'solidos_p', label: 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', color: '#b91c1c', unit: 'kg' },
+    // Peligrosos y Especiales (Toneladas excepto Líquidos en Cilindros/Unidades)
+    { id: 'trapos', label: 'TRAPOS INDUSTRIALES', type: 'Peligroso', color: '#991b1b', unit: 'Ton' },
+    { id: 'tierra', label: 'TIERRA CONTAMINADA', type: 'Peligroso', color: '#78350f', unit: 'Ton' },
+    { id: 'solidos_p', label: 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', color: '#b91c1c', unit: 'Ton' },
     { id: 'liquidos_p', label: 'RESIDUOS LIQUIDOS', type: 'Peligroso', color: '#1e3a8a', unit: 'cilindro' },
-    { id: 'topico', label: 'RESIDUOS DE TOPICO', type: 'Peligroso', color: '#be123c', unit: 'kg' },
-    { id: 'raees', label: 'RAEEs', type: 'RAEE', color: '#4d7c0f', unit: 'kg' },
+    { id: 'topico', label: 'RESIDUOS DE TOPICO', type: 'Peligroso', color: '#be123c', unit: 'Ton' },
+    { id: 'raees', label: 'RAEEs', type: 'RAEE', color: '#4d7c0f', unit: 'Ton' },
 ];
+
+const isLiquidWaste = (wasteType: string) => (wasteType || '').trim().toUpperCase() === 'RESIDUOS LIQUIDOS';
+const fmtQty = (val: number, unit: string, showZero = false): string => {
+    const n = Number(val) || 0;
+    if (n <= 0) return showZero ? (unit === 'cilindro' ? '0' : '0.000') : '-';
+    if (unit === 'cilindro') return Number.isInteger(n) ? String(n) : Number(n.toFixed(2)).toString();
+    if (n < 0.001) return Number(n.toFixed(5)).toString();
+    return Number(n.toFixed(4)).toString();
+};
 
 const CERT_TYPES = ["Certificado de Agua Residual", "Certificado de Residuos Comunes", "Manifiesto de Residuos Peligrosos", "Certificado de Operador (EO-RS)"];
 const FULL_MONTHS = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
@@ -215,7 +224,8 @@ export default function WasteManagementPage() {
     }, [records]);
 
     const stats = useMemo(() => {
-        const totalWeight = records.reduce((acc, r) => acc + r.weight, 0);
+        const totalWeight = records.filter(r => !isLiquidWaste(r.wasteType)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
+        const totalCilindros = records.filter(r => isLiquidWaste(r.wasteType)).reduce((acc, r) => acc + (Number(r.weight) || 0), 0);
         
         const monthsMap: Record<string, any> = {};
         
@@ -232,7 +242,7 @@ export default function WasteManagementPage() {
             .sort((a: any, b: any) => a.name.localeCompare(b.name))
             .slice(-12);
 
-        return { totalWeight, lineData };
+        return { totalWeight, totalCilindros, lineData };
     }, [records]);
 
     const yearlyMatrix = useMemo(() => {
@@ -815,8 +825,11 @@ export default function WasteManagementPage() {
                                 </p>
                             </div>
                             <div className="bg-slate-950/50 p-6 rounded-2xl border border-slate-800 text-center min-w-[200px]">
-                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Peso Total Acumulado (KG)</p>
-                                <p className="text-4xl font-black text-emerald-400">{stats.totalWeight.toLocaleString()} <span className="text-sm">kg</span></p>
+                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Peso Total Acumulado (Ton)</p>
+                            <p className="text-4xl font-black text-emerald-400">{stats.totalWeight.toFixed(3)} <span className="text-sm">Ton</span></p>
+                            {stats.totalCilindros > 0 && (
+                                <p className="text-[11px] font-bold text-sky-400 mt-0.5">+ {fmtQty(stats.totalCilindros, 'cilindro', true)} cilindros (Líquidos)</p>
+                            )}
                             </div>
                         </div>
 
@@ -948,12 +961,12 @@ export default function WasteManagementPage() {
                                             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
                                                 <td key={m} className="py-3 text-center">
                                                     <span className={`text-[10px] font-mono font-bold ${row[`m${m}`] > 0 ? 'text-white' : 'text-slate-600'}`}>
-                                                        {row[`m${m}`] > 0 ? row[`m${m}`].toFixed(1) : '-'}
+                                                        {fmtQty(row[`m${m}`], row.unit)}
                                                     </span>
                                                 </td>
                                             ))}
                                             <td className="py-2 text-right pr-2 bg-emerald-500/5">
-                                                <span className="text-sm font-black text-emerald-400">{row.total > 0 ? row.total.toFixed(1) : '0.0'} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
+                                                <span className="text-sm font-black text-emerald-400">{fmtQty(row.total, row.unit, true)} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
                                             </td>
                                         </tr>
                                     ))}
@@ -965,13 +978,13 @@ export default function WasteManagementPage() {
                                             return (
                                                 <td key={m} className="py-3 text-center">
                                                     <span className={`text-[10px] font-mono font-black ${colTotal > 0 ? 'text-emerald-400' : 'text-slate-600'}`}>
-                                                        {colTotal > 0 ? colTotal.toFixed(1) : '-'}
+                                                        {fmtQty(colTotal, 'Ton')}
                                                     </span>
                                                 </td>
                                             );
                                         })}
                                         <td className="py-2 text-right pr-2 font-black text-emerald-400 text-sm">
-                                            {yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.total, 0).toFixed(1)}
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type === 'No Peligroso').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[10px] text-slate-400 font-normal">Ton</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1014,30 +1027,30 @@ export default function WasteManagementPage() {
                                             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
                                                 <td key={m} className="py-3 text-center">
                                                     <span className={`text-[10px] font-mono font-bold ${row[`m${m}`] > 0 ? 'text-white' : 'text-slate-600'}`}>
-                                                        {row[`m${m}`] > 0 ? row[`m${m}`].toFixed(1) : '-'}
+                                                        {fmtQty(row[`m${m}`], row.unit)}
                                                     </span>
                                                 </td>
                                             ))}
                                             <td className="py-2 text-right pr-2 bg-red-500/5">
-                                                <span className="text-sm font-black text-red-400">{row.total > 0 ? row.total.toFixed(1) : '0.0'} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
+                                                <span className="text-sm font-black text-red-400">{fmtQty(row.total, row.unit, true)} <span className="text-[10px] text-slate-500 font-normal">{row.unit}</span></span>
                                             </td>
                                         </tr>
                                     ))}
                                     {/* Total Row */}
                                     <tr className="bg-slate-800/50">
-                                        <td className="py-2 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL PELIGROSOS</td>
+                                        <td className="py-2 pl-2 font-black text-white text-xs sticky left-0 bg-slate-800 z-10">TOTAL PELIGROSOS (Ton)</td>
                                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => {
-                                            const colTotal = yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso').reduce((sum: number, r: any) => sum + r[`m${m}`], 0);
+                                            const colTotal = yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r[`m${m}`], 0);
                                             return (
                                                 <td key={m} className="py-3 text-center">
                                                     <span className={`text-[10px] font-mono font-black ${colTotal > 0 ? 'text-red-400' : 'text-slate-600'}`}>
-                                                        {colTotal > 0 ? colTotal.toFixed(1) : '-'}
+                                                        {fmtQty(colTotal, 'Ton')}
                                                     </span>
                                                 </td>
                                             );
                                         })}
                                         <td className="py-2 text-right pr-2 font-black text-red-400 text-sm">
-                                            {yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso').reduce((sum: number, r: any) => sum + r.total, 0).toFixed(1)}
+                                            {fmtQty(yearlyMatrix.data.filter((d: any) => d.type !== 'No Peligroso' && d.unit !== 'cilindro').reduce((sum: number, r: any) => sum + r.total, 0), 'Ton', true)} <span className="text-[10px] text-slate-400 font-normal">Ton</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1072,11 +1085,14 @@ export default function WasteManagementPage() {
                                     <div className="space-y-3">
                                         {WASTE_CATEGORIES.filter(c => c.type === 'No Peligroso').map(cat => (
                                             <div key={cat.id} className="flex items-center justify-between gap-4 bg-slate-950 p-2 rounded-xl border border-slate-800 hover:border-emerald-500/50 transition-colors">
-                                                <label className="text-[10px] font-bold text-slate-300 flex-1">{cat.label}</label>
+                                                <div className="flex-1">
+                                                    <label className="text-[10px] font-bold text-slate-300 block leading-tight">{cat.label}</label>
+                                                    <span className="text-[8px] text-emerald-500/80 font-mono uppercase">{cat.unit}</span>
+                                                </div>
                                                 <input name="multiWeights_cat_label" 
                                                     type="number" 
-                                                    step="0.01" 
-                                                    placeholder="0.00"
+                                                    step="0.0001" 
+                                                    placeholder="0.000"
                                                     value={multiWeights[cat.label] || ''}
                                                     onChange={e => setMultiWeights({...multiWeights, [cat.label]: e.target.value})}
                                                     className="w-20 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-emerald-400 font-mono text-right outline-none focus:border-emerald-500"
@@ -1115,14 +1131,17 @@ export default function WasteManagementPage() {
                             {/* Chart 1: Aprovechables */}
                             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl h-72">
                                 <h3 className="text-emerald-400 font-bold text-xs uppercase tracking-widest mb-6 flex items-center gap-2">
-                                    <BarChart size={16} /> Tendencia: Residuos Aprovechables
+                                    <BarChart size={16} /> Tendencia: Residuos Aprovechables (Ton)
                                 </h3>
                                 <ResponsiveContainer width="100%" height="75%">
                                     <LineChart data={stats.lineData}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
                                         <XAxis dataKey="name" stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} />
-                                        <YAxis stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} />
-                                        <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '9px' }} />
+                                        <YAxis stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} unit=" t" />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '9px' }}
+                                            formatter={(value: any) => [`${fmtQty(Number(value), 'Ton', true)} Ton`, '']}
+                                        />
                                         <Legend iconType="circle" wrapperStyle={{ fontSize: '8px', fontWeight: 'bold', textTransform: 'uppercase', paddingTop: '15px' }} />
                                         {WASTE_CATEGORIES.filter(c => c.type === 'No Peligroso').map(cat => (
                                             <Line key={cat.id} type="monotone" dataKey={cat.label} stroke={cat.color} strokeWidth={2} dot={{ r: 3 }} name={cat.label} />
@@ -1134,17 +1153,33 @@ export default function WasteManagementPage() {
                             {/* Chart 2: Peligrosos */}
                             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl h-72">
                                 <h3 className="text-red-400 font-bold text-xs uppercase tracking-widest mb-6 flex items-center gap-2">
-                                    <AlertTriangle size={16} /> Tendencia: Residuos Peligrosos
+                                    <AlertTriangle size={16} /> Tendencia: Residuos Peligrosos (Ton / Cilindro)
                                 </h3>
                                 <ResponsiveContainer width="100%" height="75%">
                                     <LineChart data={stats.lineData}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
                                         <XAxis dataKey="name" stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} />
-                                        <YAxis stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} />
-                                        <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '9px' }} />
+                                        <YAxis yAxisId="ton" stroke="#64748b" fontSize={9} tickLine={false} axisLine={false} unit=" t" />
+                                        <YAxis yAxisId="cil" orientation="right" stroke="#38bdf8" fontSize={9} tickLine={false} axisLine={false} unit=" cil" />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '9px' }}
+                                            formatter={(value: any, name: any) => {
+                                                const u = isLiquidWaste(String(name)) ? 'cilindro' : 'Ton';
+                                                return [`${fmtQty(Number(value), u, true)} ${u}`, name];
+                                            }}
+                                        />
                                         <Legend iconType="circle" wrapperStyle={{ fontSize: '8px', fontWeight: 'bold', textTransform: 'uppercase', paddingTop: '15px' }} />
                                         {WASTE_CATEGORIES.filter(c => c.type !== 'No Peligroso').map(cat => (
-                                            <Line key={cat.id} type="monotone" dataKey={cat.label} stroke={cat.color} strokeWidth={2} dot={{ r: 3 }} name={cat.label} />
+                                            <Line
+                                                key={cat.id}
+                                                yAxisId={cat.unit === 'cilindro' ? 'cil' : 'ton'}
+                                                type="monotone"
+                                                dataKey={cat.label}
+                                                stroke={cat.color}
+                                                strokeWidth={2}
+                                                dot={{ r: 3 }}
+                                                name={cat.label}
+                                            />
                                         ))}
                                     </LineChart>
                                 </ResponsiveContainer>
@@ -1319,7 +1354,7 @@ export default function WasteManagementPage() {
                                                                     F-SIG-031
                                                                 </p>
                                                                 <p className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
-                                                                    {m.count} reg. • <span className="text-emerald-400 font-bold">{m.totalWeight.toFixed(1)} kg</span>
+                                                                    {m.count} reg. • <span className="text-emerald-400 font-bold">{fmtQty(m.records.filter(r => !isLiquidWaste(r.wasteType)).reduce((a, r) => a + (Number(r.weight) || 0), 0), 'Ton', true)} Ton</span>
                                                                 </p>
                                                             </div>
                                                         </button>
@@ -1426,7 +1461,7 @@ export default function WasteManagementPage() {
                                                         <td className="py-4 pl-1 text-xs font-mono text-slate-300">{r.date}</td>
                                                         <td className="py-4 text-xs font-bold text-white">{r.wasteType}</td>
                                                         <td className="py-4 text-right pr-3 text-xs font-mono font-black text-emerald-400 whitespace-nowrap">
-                                                            {Number(r.weight).toFixed(1)} <span className="text-[9px] text-slate-500 font-normal">{catDef?.unit || 'kg'}</span>
+                                                            {fmtQty(Number(r.weight), catDef?.unit || 'Ton', true)} <span className="text-[9px] text-slate-500 font-normal">{catDef?.unit || 'Ton'}</span>
                                                         </td>
                                                         <td className="py-4 text-xs text-slate-400">{r.location}</td>
                                                         <td className="py-4 text-center">
@@ -1486,8 +1521,8 @@ export default function WasteManagementPage() {
                                                     </div>
                                                     <input name="multiWeights_cat_label" 
                                                         type="number" 
-                                                        step="0.01" 
-                                                        placeholder="0.0"
+                                                        step={cat.unit === 'cilindro' ? '1' : '0.0001'}
+                                                        placeholder={cat.unit === 'cilindro' ? '0' : '0.000'}
                                                         value={multiWeights[cat.label] || ''}
                                                         onChange={e => setMultiWeights({...multiWeights, [cat.label]: e.target.value})}
                                                         className="w-20 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs font-mono text-right outline-none text-red-400 focus:border-red-500"
@@ -1569,12 +1604,12 @@ export default function WasteManagementPage() {
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                                         <Scale size={12} className="text-emerald-400" />
-                                        Peso ({WASTE_CATEGORIES.find(c => c.label === editingRecord.wasteType)?.unit || 'kg'})
+                                        Peso / Cant. ({WASTE_CATEGORIES.find(c => c.label === editingRecord.wasteType)?.unit || 'Ton'})
                                     </label>
                                     <input
                                         type="number"
-                                        step="0.01"
-                                        min="0.01"
+                                        step="0.0001"
+                                        min="0.00001"
                                         required
                                         value={editingRecord.weight}
                                         onChange={e => setEditingRecord(prev => prev ? { ...prev, weight: e.target.value } : null)}
@@ -1884,7 +1919,7 @@ export default function WasteManagementPage() {
                                     </select>
                                 </div>
                                 <div className="text-xs font-mono text-emerald-400 font-bold">
-                                    Total a importar: {importPreview.rows.filter(r => r.selected).reduce((s, r) => s + (Number(r.weight) || 0), 0).toFixed(2)} kg/u
+                                    Total a importar: {importPreview.rows.filter(r => r.selected).reduce((s, r) => s + (Number(r.weight) || 0), 0).toFixed(2)} Ton/cil
                                 </div>
                             </div>
 

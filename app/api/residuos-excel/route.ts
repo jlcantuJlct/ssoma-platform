@@ -26,19 +26,19 @@ type WasteCategoryDef = {
 };
 
 const WASTE_CATEGORIES: WasteCategoryDef[] = [
-    { id: 'metalicos', label: 'RESIDUOS METALICOS', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'papel_carton', label: 'PAPELES Y CARTONES', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'plasticos', label: 'PLASTICOS', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'vidrio', label: 'VIDRIO', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'comida', label: 'RESIDUOS DE COMIDA', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'madera', label: 'RESIDUOS DE MADERA', type: 'No Peligroso', reaprovechable: true, unit: 'kg' },
-    { id: 'no_aprovechable', label: 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', reaprovechable: false, unit: 'kg' },
-    { id: 'trapos', label: 'TRAPOS INDUSTRIALES', type: 'Peligroso', reaprovechable: false, unit: 'kg' },
-    { id: 'tierra', label: 'TIERRA CONTAMINADA', type: 'Peligroso', reaprovechable: false, unit: 'kg' },
-    { id: 'solidos_p', label: 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', reaprovechable: false, unit: 'kg' },
+    { id: 'metalicos', label: 'RESIDUOS METALICOS', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'papel_carton', label: 'PAPELES Y CARTONES', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'plasticos', label: 'PLASTICOS', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'vidrio', label: 'VIDRIO', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'comida', label: 'RESIDUOS DE COMIDA', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'madera', label: 'RESIDUOS DE MADERA', type: 'No Peligroso', reaprovechable: true, unit: 'Ton' },
+    { id: 'no_aprovechable', label: 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', reaprovechable: false, unit: 'Ton' },
+    { id: 'trapos', label: 'TRAPOS INDUSTRIALES', type: 'Peligroso', reaprovechable: false, unit: 'Ton' },
+    { id: 'tierra', label: 'TIERRA CONTAMINADA', type: 'Peligroso', reaprovechable: false, unit: 'Ton' },
+    { id: 'solidos_p', label: 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', reaprovechable: false, unit: 'Ton' },
     { id: 'liquidos_p', label: 'RESIDUOS LIQUIDOS', type: 'Peligroso', reaprovechable: false, unit: 'cilindro' },
-    { id: 'topico', label: 'RESIDUOS DE TOPICO', type: 'Peligroso', reaprovechable: false, unit: 'kg' },
-    { id: 'raees', label: 'RAEEs', type: 'RAEE', reaprovechable: false, unit: 'kg' },
+    { id: 'topico', label: 'RESIDUOS DE TOPICO', type: 'Peligroso', reaprovechable: false, unit: 'Ton' },
+    { id: 'raees', label: 'RAEEs', type: 'RAEE', reaprovechable: false, unit: 'Ton' },
 ];
 
 function normalizeText(s: string): string {
@@ -140,48 +140,48 @@ function mapDescriptionToCategory(
     }
 
     // Keyword / F-SIG-031 template mappings
-    if (n.includes('metal')) return { wasteType: 'RESIDUOS METALICOS', category: 'No Peligroso', unit: 'kg', matched: true };
-    if (n.includes('papel') || n.includes('carton')) return { wasteType: 'PAPELES Y CARTONES', category: 'No Peligroso', unit: 'kg', matched: true };
-    if (n.includes('plastic')) return { wasteType: 'PLASTICOS', category: 'No Peligroso', unit: 'kg', matched: true };
-    if (n.includes('vidrio')) return { wasteType: 'VIDRIO', category: 'No Peligroso', unit: 'kg', matched: true };
+    if (n.includes('metal')) return { wasteType: 'RESIDUOS METALICOS', category: 'No Peligroso', unit: 'Ton', matched: true };
+    if (n.includes('papel') || n.includes('carton')) return { wasteType: 'PAPELES Y CARTONES', category: 'No Peligroso', unit: 'Ton', matched: true };
+    if (n.includes('plastic')) return { wasteType: 'PLASTICOS', category: 'No Peligroso', unit: 'Ton', matched: true };
+    if (n.includes('vidrio')) return { wasteType: 'VIDRIO', category: 'No Peligroso', unit: 'Ton', matched: true };
     if (n.includes('organic') || n.includes('comida') || n.includes('comedor') || n.includes('alimento')) {
-        return { wasteType: 'RESIDUOS DE COMIDA', category: 'No Peligroso', unit: 'kg', matched: true };
+        return { wasteType: 'RESIDUOS DE COMIDA', category: 'No Peligroso', unit: 'Ton', matched: true };
     }
-    if (n.includes('madera')) return { wasteType: 'RESIDUOS DE MADERA', category: 'No Peligroso', unit: 'kg', matched: true };
+    if (n.includes('madera')) return { wasteType: 'RESIDUOS DE MADERA', category: 'No Peligroso', unit: 'Ton', matched: true };
     if (n.includes('no reaprob') || n.includes('no reaprov') || n.includes('no aprov') || n.includes('comun')) {
-        return { wasteType: 'RESIDUOS NO APROVECHABLE', category: 'No Peligroso', unit: 'kg', matched: true };
+        return { wasteType: 'RESIDUOS NO APROVECHABLE', category: 'No Peligroso', unit: 'Ton', matched: true };
     }
-    if (n.includes('trapo')) return { wasteType: 'TRAPOS INDUSTRIALES', category: 'Peligroso', unit: 'kg', matched: true };
-    if (n.includes('suelo') || n.includes('tierra')) return { wasteType: 'TIERRA CONTAMINADA', category: 'Peligroso', unit: 'kg', matched: true };
+    if (n.includes('trapo')) return { wasteType: 'TRAPOS INDUSTRIALES', category: 'Peligroso', unit: 'Ton', matched: true };
+    if (n.includes('suelo') || n.includes('tierra')) return { wasteType: 'TIERRA CONTAMINADA', category: 'Peligroso', unit: 'Ton', matched: true };
     if (n.includes('filtro') || n.includes('empaque') || n.includes('solido')) {
-        return { wasteType: 'RESIDUOS SOLIDOS (PEL)', category: 'Peligroso', unit: 'kg', matched: true };
+        return { wasteType: 'RESIDUOS SOLIDOS (PEL)', category: 'Peligroso', unit: 'Ton', matched: true };
     }
     if (n.includes('liquid') || n.includes('aceite')) {
         return { wasteType: 'RESIDUOS LIQUIDOS', category: 'Peligroso', unit: 'cilindro', matched: true };
     }
     if (n.includes('biocontamin') || n.includes('topico') || n.includes('mascarilla') || n.includes('medico')) {
-        return { wasteType: 'RESIDUOS DE TOPICO', category: 'Peligroso', unit: 'kg', matched: true };
+        return { wasteType: 'RESIDUOS DE TOPICO', category: 'Peligroso', unit: 'Ton', matched: true };
     }
     if (n.includes('electronic') || n.includes('electric') || n.includes('raee')) {
-        return { wasteType: 'RAEEs', category: 'RAEE', unit: 'kg', matched: true };
+        return { wasteType: 'RAEEs', category: 'RAEE', unit: 'Ton', matched: true };
     }
 
     // Fallback based on X marks
-    if (flags.raee) return { wasteType: 'RAEEs', category: 'RAEE', unit: 'kg', matched: false };
-    if (flags.pR || flags.pNR) return { wasteType: 'RESIDUOS SOLIDOS (PEL)', category: 'Peligroso', unit: 'kg', matched: false };
-    return { wasteType: 'RESIDUOS NO APROVECHABLE', category: 'No Peligroso', unit: 'kg', matched: false };
+    if (flags.raee) return { wasteType: 'RAEEs', category: 'RAEE', unit: 'Ton', matched: false };
+    if (flags.pR || flags.pNR) return { wasteType: 'RESIDUOS SOLIDOS (PEL)', category: 'Peligroso', unit: 'Ton', matched: false };
+    return { wasteType: 'RESIDUOS NO APROVECHABLE', category: 'No Peligroso', unit: 'Ton', matched: false };
 }
 
 function getCategoryDef(wasteType: string, fallbackCategory?: string): WasteCategoryDef {
     const found = WASTE_CATEGORIES.find(c => normalizeText(c.label) === normalizeText(wasteType));
     if (found) return found;
     if (fallbackCategory === 'RAEE') {
-        return { id: 'raees', label: wasteType || 'RAEEs', type: 'RAEE', reaprovechable: false, unit: 'kg' };
+        return { id: 'raees', label: wasteType || 'RAEEs', type: 'RAEE', reaprovechable: false, unit: 'Ton' };
     }
     if (fallbackCategory === 'Peligroso') {
-        return { id: 'solidos_p', label: wasteType || 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', reaprovechable: false, unit: 'kg' };
+        return { id: 'solidos_p', label: wasteType || 'RESIDUOS SOLIDOS (PEL)', type: 'Peligroso', reaprovechable: false, unit: 'Ton' };
     }
-    return { id: 'no_aprovechable', label: wasteType || 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', reaprovechable: false, unit: 'kg' };
+    return { id: 'no_aprovechable', label: wasteType || 'RESIDUOS NO APROVECHABLE', type: 'No Peligroso', reaprovechable: false, unit: 'Ton' };
 }
 
 function cloneCellStyle(source: ExcelJS.Cell, target: ExcelJS.Cell) {
