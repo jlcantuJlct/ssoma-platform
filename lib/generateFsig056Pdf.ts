@@ -28,16 +28,16 @@ export interface Fsig056PdfData {
 
 export function generateFsig056Pdf(data: Fsig056PdfData) {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 10;
-    const contentW = pageWidth - margin * 2; // 190 mm
+    const pageWidth = doc.internal.pageSize.getWidth(); // 210 mm
+    const pageHeight = doc.internal.pageSize.getHeight(); // 297 mm
+    const margin = 9;
+    const contentW = pageWidth - margin * 2; // 192 mm
 
-    let y = 10;
+    let y = 8;
 
-    // --- 1. Header Box ---
-    const hdrH = 18;
-    const logoW = 30;
+    // --- 1. Header Box (Logo + Título + Código / Versión) ---
+    const hdrH = 14;
+    const logoW = 32;
     const codeW = 34;
     const titleW = contentW - logoW - codeW;
 
@@ -51,29 +51,34 @@ export function generateFsig056Pdf(data: Fsig056PdfData) {
     if (data.logoDataUrl && data.logoDataUrl.startsWith('data:image/')) {
         try {
             const ext = data.logoDataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-            doc.addImage(data.logoDataUrl, ext, margin + 2, y + 2.5, logoW - 4, hdrH - 5);
+            // Keep CASA logo aspect ratio (~2.25:1) nicely centered inside A1:B2 header box
+            const imgW = 26;
+            const imgH = 11.2;
+            const imgX = margin + (logoW - imgW) / 2;
+            const imgY = y + (hdrH - imgH) / 2;
+            doc.addImage(data.logoDataUrl, ext, imgX, imgY, imgW, imgH);
         } catch (e) {}
     }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(8.8);
     doc.setTextColor(15, 23, 42);
     doc.text(
         'REGISTRO DE INDUCCIÓN, CAPACITACIÓN, ENTRENAMIENTO,\nSIMULACROS DE EMERGENCIA Y OTROS',
         margin + logoW + titleW / 2,
-        y + 7.5,
+        y + 5.8,
         { align: 'center' }
     );
 
     const codeX = margin + logoW + titleW;
     doc.setFontSize(7.5);
-    doc.text('Código: F-SIG-056', codeX + codeW / 2, y + 6, { align: 'center' });
-    doc.text('Versión: 02', codeX + codeW / 2, y + 14.5, { align: 'center' });
+    doc.text('Código: F-SIG-056', codeX + codeW / 2, y + 4.8, { align: 'center' });
+    doc.text('Versión: 02', codeX + codeW / 2, y + 11.6, { align: 'center' });
 
     y += hdrH + 2;
 
     // --- 2. Proyecto & Dirección ---
-    const drawLabeledRow = (rowY: number, label: string, value: string, h = 7) => {
+    const drawLabeledRow = (rowY: number, label: string, value: string, h = 6) => {
         const lblW = 28;
         doc.setDrawColor(51, 65, 85);
         doc.setLineWidth(0.25);
@@ -81,93 +86,101 @@ export function generateFsig056Pdf(data: Fsig056PdfData) {
         doc.rect(margin, rowY, lblW, h, 'FD');
         doc.rect(margin + lblW, rowY, contentW - lblW, h, 'S');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
+        doc.setFontSize(7.8);
         doc.setTextColor(15, 23, 42);
-        doc.text(label, margin + 2, rowY + h / 2 + 1.2);
-        doc.setFont('helvetica', 'bold');
-        doc.text(value || '-', margin + lblW + (contentW - lblW) / 2, rowY + h / 2 + 1.2, { align: 'center' });
+        doc.text(label, margin + 2, rowY + h / 2 + 1.1);
+        doc.text(value || '-', margin + lblW + (contentW - lblW) / 2, rowY + h / 2 + 1.1, { align: 'center' });
     };
 
-    drawLabeledRow(y, 'Proyecto:', data.proyecto);
-    y += 8.5;
-    drawLabeledRow(y, 'Dirección:', data.direccion);
-    y += 8.5;
+    drawLabeledRow(y, 'Proyecto:', data.proyecto, 6);
+    y += 7.5;
+    drawLabeledRow(y, 'Dirección:', data.direccion, 6);
+    y += 7.5;
 
-    // --- 3. Tipo de Evento ---
+    // --- 3. Tipo de Evento (Marcar X) ---
+    doc.setDrawColor(51, 65, 85);
+    doc.setLineWidth(0.25);
     doc.setFillColor(226, 232, 240);
-    doc.rect(margin, y, contentW, 6, 'FD');
+    doc.rect(margin, y, contentW, 5, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Tipo de Evento (Marcar X):', margin + contentW / 2, y + 4.2, { align: 'center' });
-    y += 6;
+    doc.setFontSize(7.8);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Tipo de Evento (Marcar X):', margin + contentW / 2, y + 3.6, { align: 'center' });
+    y += 5;
 
     const eventCols = [
         { key: 'induccion', label: 'Inducción', w: 28 },
         { key: 'capacitacion', label: 'Capacitación', w: 38 },
         { key: 'entrenamiento', label: 'Entrenamiento', w: 38 },
-        { key: 'simulacro', label: 'Simulacro de Emergencia', w: 46 },
+        { key: 'simulacro', label: 'Simulacro de Emergencia', w: 48 },
         { key: 'otros', label: 'Otros (Especificar)', w: 40 },
     ];
     let ex = margin;
     eventCols.forEach((col) => {
-        doc.rect(ex, y, col.w, 6.5, 'S');
-        doc.rect(ex, y + 6.5, col.w, 6.5, 'S');
+        doc.setFillColor(248, 250, 252);
+        doc.rect(ex, y, col.w, 5.5, 'FD');
+        doc.rect(ex, y + 5.5, col.w, 5.5, 'S');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.text(col.label, ex + col.w / 2, y + 4.3, { align: 'center' });
+        doc.setFontSize(7.3);
+        doc.setTextColor(15, 23, 42);
+        doc.text(col.label, ex + col.w / 2, y + 3.8, { align: 'center' });
         if (data.eventType === col.key) {
-            doc.setFontSize(9.5);
-            doc.text('X', ex + col.w / 2, y + 11.2, { align: 'center' });
+            doc.setFontSize(9);
+            doc.text('X', ex + col.w / 2, y + 9.6, { align: 'center' });
         }
         ex += col.w;
     });
-    y += 15;
+    y += 12.5;
 
     // --- 4. Tema & N° Total Horas ---
-    const temaLblW = 24;
+    const temaH = 6.5;
+    const temaLblW = 22;
     const horasLblW = 28;
-    const horasValW = 26;
+    const horasValW = 24;
     const temaValW = contentW - temaLblW - horasLblW - horasValW;
 
     doc.setFillColor(248, 250, 252);
-    doc.rect(margin, y, temaLblW, 8, 'FD');
-    doc.rect(margin + temaLblW, y, temaValW, 8, 'S');
+    doc.rect(margin, y, temaLblW, temaH, 'FD');
+    doc.rect(margin + temaLblW, y, temaValW, temaH, 'S');
     doc.setFillColor(248, 250, 252);
-    doc.rect(margin + temaLblW + temaValW, y, horasLblW, 8, 'FD');
-    doc.rect(margin + temaLblW + temaValW + horasLblW, y, horasValW, 8, 'S');
+    doc.rect(margin + temaLblW + temaValW, y, horasLblW, temaH, 'FD');
+    doc.rect(margin + temaLblW + temaValW + horasLblW, y, horasValW, temaH, 'S');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Tema:', margin + 2, y + 5.2);
-    doc.text(data.tema || '-', margin + temaLblW + temaValW / 2, y + 5.2, { align: 'center', maxWidth: temaValW - 4 });
-    doc.text('N° Total Horas:', margin + temaLblW + temaValW + 2, y + 5.2);
-    doc.text(data.totalHoras || '-', margin + temaLblW + temaValW + horasLblW + horasValW / 2, y + 5.2, { align: 'center' });
-    y += 9.5;
+    doc.setFontSize(7.6);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Tema:', margin + 2, y + 4.3);
+    doc.text(data.tema || '-', margin + temaLblW + temaValW / 2, y + 4.3, { align: 'center', maxWidth: temaValW - 4 });
+    doc.text('N° Total Horas:', margin + temaLblW + temaValW + 2, y + 4.3);
+    doc.text(data.totalHoras || '-', margin + temaLblW + temaValW + horasLblW + horasValW / 2, y + 4.3, { align: 'center' });
+    y += temaH + 1.5;
 
     // --- 5. Fecha, Hora, N° Trabajadores ---
+    const fechaH = 6.5;
     const fCols = [
         { lbl: 'Fecha del evento:', val: data.fecha, lw: 30, vw: 34 },
         { lbl: 'Hora:', val: data.hora, lw: 16, vw: 34 },
-        { lbl: 'N° Trabajadores:', val: String(data.numTrabajadores), lw: 34, vw: 42 },
+        { lbl: 'N° Trabajadores:', val: String(data.numTrabajadores), lw: 34, vw: 44 },
     ];
     let fx = margin;
     fCols.forEach((fc) => {
         doc.setFillColor(248, 250, 252);
-        doc.rect(fx, y, fc.lw, 7.5, 'FD');
-        doc.rect(fx + fc.lw, y, fc.vw, 7.5, 'S');
+        doc.rect(fx, y, fc.lw, fechaH, 'FD');
+        doc.rect(fx + fc.lw, y, fc.vw, fechaH, 'S');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.text(fc.lbl, fx + 2, y + 4.8);
-        doc.text(fc.val, fx + fc.lw + fc.vw / 2, y + 4.8, { align: 'center' });
+        doc.setFontSize(7.6);
+        doc.setTextColor(15, 23, 42);
+        doc.text(fc.lbl, fx + 2, y + 4.3);
+        doc.text(fc.val, fx + fc.lw + fc.vw / 2, y + 4.3, { align: 'center' });
         fx += fc.lw + fc.vw;
     });
-    y += 9;
+    y += fechaH + 1.5;
 
-    // --- 6. Capacitador o Entrenador + Firma (exact 43 mm x 30 mm) ---
-    const trainerH = 32; // >= 30 mm to fit exact 3.0 cm x 4.3 cm signature
+    // --- 6. Capacitador o Entrenador + Firma ---
+    const trainerH = 17;
     const capLblW = 34;
     const sigLblW = 16;
-    const sigBoxW = 48; // fits 43 mm wide signature with small horizontal padding
+    const sigBoxW = 48;
     const capValW = contentW - capLblW - sigLblW - sigBoxW;
 
     doc.setFillColor(248, 250, 252);
@@ -178,55 +191,60 @@ export function generateFsig056Pdf(data: Fsig056PdfData) {
     doc.rect(margin + capLblW + capValW + sigLblW, y, sigBoxW, trainerH, 'S');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('Capacitador o\nEntrenador:', margin + 2, y + trainerH / 2 - 1);
-    doc.setFontSize(9);
+    doc.setFontSize(7.6);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Capacitador o\nEntrenador:', margin + 2, y + trainerH / 2 - 0.8);
+    doc.setFontSize(8.5);
     doc.text(data.capacitador || 'Jose Luis Cancino Tueros', margin + capLblW + capValW / 2, y + trainerH / 2 + 1, { align: 'center' });
-    doc.setFontSize(8);
+    doc.setFontSize(7.6);
     doc.text('Firma:', margin + capLblW + capValW + 2, y + trainerH / 2 + 1);
 
     if (data.ssomaSignatureDataUrl && data.ssomaSignatureDataUrl.startsWith('data:image/')) {
         try {
             const ext = data.ssomaSignatureDataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-            const sigX = margin + capLblW + capValW + sigLblW + (sigBoxW - 43) / 2;
-            const sigY = y + (trainerH - 30) / 2;
-            doc.addImage(data.ssomaSignatureDataUrl, ext, sigX, sigY, 43, 30);
+            // Keep 4.3 : 3.0 aspect ratio inside 17 mm tall box
+            const sigH = 15.2;
+            const sigW = 21.8;
+            const sigX = margin + capLblW + capValW + sigLblW + (sigBoxW - sigW) / 2;
+            const sigY = y + (trainerH - sigH) / 2;
+            doc.addImage(data.ssomaSignatureDataUrl, ext, sigX, sigY, sigW, sigH);
         } catch (e) {}
     }
-    y += trainerH + 2.5;
+    y += trainerH + 2;
 
-    // --- 7. Participants Table ---
-    const colWidths = [9, 48, 20, 32, 53, 28]; // sum = 190 mm; Firma col = 53 mm (>= 5.10 cm)
+    // --- 7. Participants Table (20 rows by default, matching official F-SIG-056 Excel) ---
+    const colWidths = [9, 52, 20, 35, 48, 28]; // sum = 192 mm
     const colHeaders = ['N°', 'Capacitados\n(Nombres y Apellidos)', 'N° DNI', 'Área', 'Firma', 'Observaciones'];
+    const tblHdrH = 7.5;
 
     const drawTableHeader = (hdrY: number) => {
         let cx = margin;
-        doc.setFillColor(30, 58, 138);
         doc.setDrawColor(15, 23, 42);
         doc.setLineWidth(0.25);
         colWidths.forEach((w, idx) => {
-            doc.rect(cx, hdrY, w, 9, 'FD');
+            // Set fill color inside loop (jsPDF setTextColor overrides fill color!)
+            doc.setFillColor(226, 232, 240);
+            doc.rect(cx, hdrY, w, tblHdrH, 'FD');
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(7.5);
-            doc.setTextColor(255, 255, 255);
-            doc.text(colHeaders[idx], cx + w / 2, idx === 1 ? hdrY + 3.8 : hdrY + 5.5, { align: 'center' });
+            doc.setFontSize(7.2);
+            doc.setTextColor(15, 23, 42);
+            doc.text(colHeaders[idx], cx + w / 2, idx === 1 ? hdrY + 3.2 : hdrY + 4.7, { align: 'center' });
             cx += w;
         });
-        doc.setTextColor(15, 23, 42);
     };
 
     drawTableHeader(y);
-    y += 9;
+    y += tblHdrH;
 
-    const rowH = 17.5; // >= 1.60 cm (16 mm) for participant signature
-    const totalRows = Math.max(8, data.participants.length);
+    const rowH = 7.8; // 20 rows = 156 mm -> fits all 20 rows + Responsable del Registro on Page 1
+    const totalRows = Math.max(20, data.participants.length);
 
     for (let i = 0; i < totalRows; i++) {
-        if (y + rowH > pageHeight - 15) {
+        if (y + rowH > pageHeight - 10) {
             doc.addPage();
-            y = 12;
+            y = 10;
             drawTableHeader(y);
-            y += 9;
+            y += tblHdrH;
         }
 
         const p = data.participants[i];
@@ -240,68 +258,80 @@ export function generateFsig056Pdf(data: Fsig056PdfData) {
         });
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
+        doc.setFontSize(6.8);
         doc.setTextColor(15, 23, 42);
 
+        const textMidY = y + rowH / 2 + 0.9;
+
         // N°
-        doc.text(String(i + 1), margin + colWidths[0] / 2, y + rowH / 2 + 1.2, { align: 'center' });
+        doc.text(String(i + 1), margin + colWidths[0] / 2, textMidY, { align: 'center' });
 
         if (p) {
-            // Nombre
+            // Nombre (wrap up to 2 lines cleanly if long)
             doc.setFont('helvetica', 'bold');
-            doc.text(p.user_name || '', margin + colWidths[0] + 2, y + rowH / 2 + 1.2, { maxWidth: colWidths[1] - 3 });
+            const nameLines = doc.splitTextToSize(p.user_name || '', colWidths[1] - 3);
+            const nameY = nameLines.length > 1 ? y + 3.1 : textMidY;
+            doc.text(nameLines.slice(0, 2), margin + colWidths[0] + 1.5, nameY);
+
             doc.setFont('helvetica', 'normal');
             // DNI
-            doc.text(p.user_dni || '', margin + colWidths[0] + colWidths[1] + colWidths[2] / 2, y + rowH / 2 + 1.2, { align: 'center' });
+            doc.text(p.user_dni || '', margin + colWidths[0] + colWidths[1] + colWidths[2] / 2, textMidY, { align: 'center' });
+
             // Área
-            doc.text(p.user_position || '', margin + colWidths[0] + colWidths[1] + colWidths[2] + 2, y + rowH / 2 + 1.2, { maxWidth: colWidths[3] - 3 });
-            // Firma at exact 5.10 cm (51 mm) x 1.60 cm (16 mm)
+            const posLines = doc.splitTextToSize(p.user_position || '', colWidths[3] - 3);
+            const posY = posLines.length > 1 ? y + 3.1 : textMidY;
+            doc.text(posLines.slice(0, 2), margin + colWidths[0] + colWidths[1] + colWidths[2] + 1.5, posY);
+
+            // Firma (cleanly fitted inside cell keeping signature proportions)
             if (p.user_signature && p.user_signature.startsWith('data:image/')) {
                 try {
                     const ext = p.user_signature.includes('image/jpeg') ? 'JPEG' : 'PNG';
                     const sigCellX = margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3];
-                    const sigX = sigCellX + (colWidths[4] - 51) / 2;
-                    const sigY = y + (rowH - 16) / 2;
-                    doc.addImage(p.user_signature, ext, sigX, sigY, 51, 16);
+                    const sigH = 6.8;
+                    const sigW = 22;
+                    const sigX = sigCellX + (colWidths[4] - sigW) / 2;
+                    const sigY = y + (rowH - sigH) / 2;
+                    doc.addImage(p.user_signature, ext, sigX, sigY, sigW, sigH);
                 } catch (e) {}
             }
+
             // Observaciones
             const obs = p.score !== undefined ? `Aprobado (${p.score}/20)` : '';
             const obsX = margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4];
-            doc.text(obs, obsX + colWidths[5] / 2, y + rowH / 2 + 1.2, { align: 'center', maxWidth: colWidths[5] - 2 });
+            doc.text(obs, obsX + colWidths[5] / 2, textMidY, { align: 'center', maxWidth: colWidths[5] - 2 });
         }
 
         y += rowH;
     }
 
-    // --- 8. Responsable del Registro (with exact 43 mm x 30 mm SSOMA signature) ---
-    const respHeaderH = 6.5;
-    const respSubH = 6.5;
-    const respBodyH = 32; // fits exact 30 mm high signature
-    const neededFooterH = respHeaderH + respSubH + respBodyH + 4;
+    // --- 8. Responsable del Registro ---
+    const respHeaderH = 5.5;
+    const respSubH = 5.5;
+    const respBodyH = 20;
+    const neededFooterH = respHeaderH + respSubH + respBodyH + 2;
 
-    if (y + neededFooterH > pageHeight - 10) {
+    if (y + neededFooterH > pageHeight - 7) {
         doc.addPage();
-        y = 14;
+        y = 12;
     } else {
-        y += 3;
+        y += 2;
     }
 
     doc.setDrawColor(15, 23, 42);
-    doc.setLineWidth(0.3);
+    doc.setLineWidth(0.28);
     doc.setFillColor(226, 232, 240);
     doc.rect(margin, y, contentW, respHeaderH, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
-    doc.text('Responsable del Registro:', margin + contentW / 2, y + 4.5, { align: 'center' });
+    doc.text('Responsable del Registro:', margin + contentW / 2, y + 3.9, { align: 'center' });
     y += respHeaderH;
 
     const respCols = [
-        { label: 'Nombres y Apellidos', val: data.responsableNombre || 'Jose Luis Cancino Tueros', w: 66 },
+        { label: 'Nombres y Apellidos', val: data.responsableNombre || 'Jose Luis Cancino Tueros', w: 68 },
         { label: 'Cargo', val: data.responsableCargo || 'Jefe de SSOMA', w: 42 },
         { label: 'Fecha', val: data.responsableFecha || data.fecha, w: 34 },
-        { label: 'Firma', val: '', w: 48 }, // fits 43 mm wide signature
+        { label: 'Firma', val: '', w: 48 },
     ];
 
     let rx = margin;
@@ -310,19 +340,22 @@ export function generateFsig056Pdf(data: Fsig056PdfData) {
         doc.rect(rx, y, rc.w, respSubH, 'FD');
         doc.rect(rx, y + respSubH, rc.w, respBodyH, 'S');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.text(rc.label, rx + rc.w / 2, y + 4.4, { align: 'center' });
+        doc.setFontSize(7.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(rc.label, rx + rc.w / 2, y + 3.8, { align: 'center' });
 
         if (idx < 3) {
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(8.5);
+            doc.setFontSize(8);
             doc.text(rc.val, rx + rc.w / 2, y + respSubH + respBodyH / 2 + 1, { align: 'center', maxWidth: rc.w - 4 });
         } else if (data.ssomaSignatureDataUrl && data.ssomaSignatureDataUrl.startsWith('data:image/')) {
             try {
                 const ext = data.ssomaSignatureDataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-                const sigX = rx + (rc.w - 43) / 2;
-                const sigY = y + respSubH + (respBodyH - 30) / 2;
-                doc.addImage(data.ssomaSignatureDataUrl, ext, sigX, sigY, 43, 30);
+                const sigH = 18;
+                const sigW = 25.8;
+                const sigX = rx + (rc.w - sigW) / 2;
+                const sigY = y + respSubH + (respBodyH - sigH) / 2;
+                doc.addImage(data.ssomaSignatureDataUrl, ext, sigX, sigY, sigW, sigH);
             } catch (e) {}
         }
         rx += rc.w;

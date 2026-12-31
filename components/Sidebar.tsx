@@ -332,9 +332,8 @@ export default function Sidebar() {
                         <div className="px-3 py-2">
                             <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Informes y Gestión</span>
                         </div>
-                        <SidebarItem hasAlert={alerts['/sstma-docs']} icon={<ClipboardCheck size={16} className="text-emerald-500 group-hover:text-emerald-300 transition-colors" />} label="Doc. Gestión SSTMA" href="/sstma-docs" active={pathname === '/sstma-docs'} />
                         <SidebarItem hasAlert={alerts['/compras-locales']} icon={<ShoppingCart size={16} className="text-fuchsia-500 group-hover:text-fuchsia-300 transition-colors" />} label="Compras Locales" href="/compras-locales" active={pathname === '/compras-locales'} />
-                        <SidebarItem hasAlert={alerts['/informes']} icon={<FileText size={16} className="text-violet-500 group-hover:text-violet-300 transition-colors" />} label="Control de Informes" href="/informes" active={pathname === '/informes'} />
+                        <SidebarItem hasAlert={alerts['/informes']} icon={<ShieldCheck size={16} className="text-violet-500 group-hover:text-violet-300 transition-colors" />} label="Auditoría del Sistema de Gestión" href="/informes" active={pathname === '/informes'} />
                         <SidebarItem hasAlert={alerts['/reports']} icon={<TrendingDown size={16} className="text-pink-500 group-hover:text-pink-300 transition-colors" />} label="Control de Accidentabilidad" href="/reports" active={pathname === '/reports'} />
                         <SidebarItem hasAlert={alerts['/actas-supervision']} icon={<ClipboardSignature size={16} className="text-pink-500 group-hover:text-pink-300 transition-colors" />} label="Control de Actas de Superv." href="/actas-supervision" active={pathname === '/actas-supervision'} />
                         <SidebarItem hasAlert={alerts['/equipment-certs']} icon={<Truck size={16} className="text-blue-500" />} label="Certificados de Equipo" href="/equipment-certs" active={pathname === '/equipment-certs'} />
@@ -345,7 +344,7 @@ export default function Sidebar() {
                                 <SidebarItem icon={<FileText size={16} className="text-emerald-500" />} label="Generar Informe Word" href="/monthly-report" active={pathname === '/monthly-report'} />
                                 <SidebarItem icon={<FileText size={16} className="text-amber-500" />} label="Anexos OSITRAN" href="/ositran-report" active={pathname === '/ositran-report'} />
                                 <SidebarItem icon={<ExternalLink size={16} className="text-cyan-500" />} label="Archivo Central SharePoint" href="/export-center" active={pathname === '/export-center'} />
-                                <SidebarItem icon={<ClipboardList size={16} className="text-indigo-400" />} label="Auditoría / Actividad" href="/auditoria" active={pathname === '/auditoria'} />
+                                <SidebarItem icon={<ClipboardList size={16} className="text-indigo-400" />} label="Bitácora de Actividad" href="/auditoria" active={pathname === '/auditoria'} />
                                 {(user?.role === 'developer' || user?.role === 'manager') && (
                                     <SidebarItem icon={<Settings size={16} className="text-pink-500" />} label="Configuración Maestros" href="/settings" active={pathname === '/settings'} />
                                 )}

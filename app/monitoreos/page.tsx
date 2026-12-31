@@ -16,7 +16,8 @@ import {
     Ear,
     DownloadCloud,
     ChevronDown,
-    Check
+    Check,
+    Pencil
 } from "lucide-react";
 import { getDriveViewerUrl, canDeleteRecord} from '@/lib/utils';
 import { exportTableToPDF, exportRecordToPDF } from "@/lib/pdfExport";
@@ -56,6 +57,7 @@ type MonitoringRecord = {
 export default function MonitoringPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<MonitoringRecord[]>([]);
+    const [editingId, setEditingId] = useState<number | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
     const activeProject = user?.workspace || getActiveWorkspace() || 'Red Vial 6';
     const projectOptions = Array.from(new Set([...DEFAULT_WORKSPACES, activeProject]));
@@ -163,6 +165,30 @@ export default function MonitoringPage() {
         finally { setIsUploading(false); }
     };
 
+    const handleEdit = (r: MonitoringRecord) => {
+        const parsed = parseAgents(r.agentType)
+            .map(a => AGENT_OPTIONS.find(opt => opt.value.toLowerCase() === a.toLowerCase())?.value)
+            .filter(Boolean) as AgentValue[];
+        setEditingId(r.id);
+        setForm({
+            date: r.date || new Date().toISOString().split('T')[0],
+            agentTypes: parsed.length > 0 ? parsed : ['Físico'],
+            location: r.location || activeProject
+        });
+        setFiles(Array.isArray(r.files) ? r.files : []);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleCancelEdit = () => {
+        setEditingId(null);
+        setForm({
+            date: new Date().toISOString().split('T')[0],
+            agentTypes: ['Físico'],
+            location: activeProject
+        });
+        setFiles([]);
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (form.agentTypes.length === 0) return alert("Selecciona al menos un Tipo de Agente.");
@@ -179,6 +205,28 @@ export default function MonitoringPage() {
                 location: targetProject,
                 files
             };
+
+            if (editingId !== null) {
+                const res = await fetch('/api/monitoreos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'update',
+                        id: editingId,
+                        data: newRecordData,
+                        userName: user?.name
+                    })
+                });
+                const result = await res.json();
+                if (result.success) {
+                    setRecords(prev => prev.map(rec => rec.id === editingId ? { id: editingId, ...newRecordData } : rec));
+                    handleCancelEdit();
+                    alert("Informe de monitoreo actualizado correctamente.");
+                } else {
+                    alert("Error al actualizar en la nube: " + result.error);
+                }
+                return;
+            }
             
             const res = await fetch('/api/monitoreos', {
                 method: 'POST',
@@ -377,9 +425,16 @@ export default function MonitoringPage() {
                                             </p>
                                         </div>
                                     </div>
-                                    <button type="submit" className="w-full bg-rose-600 hover:bg-rose-500 text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all active:scale-[0.98]">
-                                        {isUploading ? "Subiendo..." : "Guardar Informe"}
-                                    </button>
+                                    <div className="flex gap-2">
+                                        <button type="submit" className={`flex-1 ${editingId !== null ? 'bg-amber-600 hover:bg-amber-500' : 'bg-rose-600 hover:bg-rose-500'} text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all active:scale-[0.98]`}>
+                                            {isUploading ? "Guardando..." : editingId !== null ? "Actualizar Informe" : "Guardar Informe"}
+                                        </button>
+                                        {editingId !== null && (
+                                            <button type="button" onClick={handleCancelEdit} className="px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold uppercase text-xs rounded-2xl transition-all">
+                                                Cancelar
+                                            </button>
+                                        )}
+                                    </div>
                                 </form>
                             </div>
                         </div>
@@ -526,10 +581,13 @@ export default function MonitoringPage() {
                                                 </td>
                                                 <td className="py-4 text-right">
                                                     <div className="flex justify-end gap-1">
+                                                        <button onClick={() => handleEdit(r)} className="p-2 text-slate-500 hover:text-amber-400 transition-colors" title="Editar Registro">
+                                                            <Pencil size={16} />
+                                                        </button>
                                                         <button onClick={() => exportRecordToPDF('Detalle de Monitoreo', r, `Monitoreo_${r.parameter}.pdf`)} className="p-2 text-slate-600 hover:text-blue-400 transition-colors" title="Descargar Fila">
                                                             <DownloadCloud size={16} />
                                                         </button>
-                                                        <button onClick={() => handleDelete(r.id)} className="text-slate-600 hover:text-red-400"><Trash2 size={16} /></button>
+                                                        <button onClick={() => handleDelete(r.id)} className="p-2 text-slate-600 hover:text-red-400 transition-colors" title="Eliminar Registro"><Trash2 size={16} /></button>
                                                     </div>
                                                 </td>
                                             </tr>

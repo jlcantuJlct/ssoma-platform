@@ -49,7 +49,32 @@ export async function GET(req: NextRequest) {
         const programData: Record<string, any[]> = {};
         records.forEach((r: any) => {
             try {
-                programData[r.objective_id] = r.data_json ? JSON.parse(r.data_json) : [];
+                const parsed = r.data_json ? JSON.parse(r.data_json) : [];
+                if (r.objective_id === 'obj8' && Array.isArray(parsed)) {
+                    programData[r.objective_id] = parsed.map((item: any) => {
+                        const descNorm = String(item?.description || '')
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '');
+                        if (descNorm.includes('requisitos legales') || descNorm.includes('requisito legal')) {
+                            return { ...item, description: 'Revisión y actualización de la matriz de requisitos legales' };
+                        }
+                        return item;
+                    });
+                } else if (r.objective_id === 'obj9' && Array.isArray(parsed)) {
+                    programData[r.objective_id] = parsed.map((item: any) => {
+                        const descNorm = String(item?.description || '')
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '');
+                        if (descNorm.includes('auditoria interna del sistema integrado') || (descNorm.includes('auditoria') && descNorm.includes('revision por la direccion'))) {
+                            return { ...item, description: 'Auditoría del Sistema de Gestión' };
+                        }
+                        return item;
+                    });
+                } else {
+                    programData[r.objective_id] = parsed;
+                }
             } catch (e) {
                 programData[r.objective_id] = [];
             }

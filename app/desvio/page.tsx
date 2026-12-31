@@ -420,7 +420,7 @@ export default function DetourPage() {
                                 <ArrowUpRight className="text-blue-500" size={32} />
                                 Control de Documentos de Gestión
                             </h1>
-                            <p className="text-slate-400 font-medium tracking-tight">Seguridad (PASST, Contingencia, IPERC, PETS, Mapas) y Medio Ambiente (IIAS, Cuadro de Resumen de Impactos, Matriz de Aspectos Ambientales)</p>
+                            <p className="text-slate-400 font-medium tracking-tight">Seguridad (PASST, Contingencia, IPERC, PETS, Mapas, Matriz de Requisitos Legales) y Medio Ambiente (IIAS, Cuadro de Resumen de Impactos, Matriz de Aspectos Ambientales)</p>
                         </div>
                         <div className="bg-slate-800/50 px-6 py-3 rounded-xl border border-slate-700">
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 text-center">Registros Totales</p>
@@ -805,7 +805,7 @@ export default function DetourPage() {
                                             </div>
 
                                             <div className={`rounded-2xl border p-4 bg-slate-950/40 ${isMA ? 'border-emerald-500/25' : 'border-blue-500/25'}`}>
-                                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isMA ? 'lg:grid-cols-3' : 'lg:grid-cols-5'} gap-4`}>
+                                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isMA ? 'lg:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-6'} gap-4`}>
                                                     {areaCats.map((cat) => {
                                                         const catRecords = records.filter(r => {
                                                             const matchesDate = filterDate === "" || r.date === filterDate;

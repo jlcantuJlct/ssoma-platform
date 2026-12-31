@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     try {
         await ensureTable();
         const workspace = getRequestWorkspace(req);
-        const records = await db.fetchAll('SELECT * FROM monitoring_records WHERE workspace = ? ORDER BY date DESC, id DESC', [workspace]);
+        const records = await db.fetchAll('SELECT * FROM monitoring_records WHERE (workspace = ? OR workspace IS NULL) ORDER BY date DESC, id DESC', [workspace]);
 
         // Mapear al formato esperado por el frontend
         const parsed = records.map((r: any) => ({
@@ -72,6 +72,25 @@ export async function POST(req: NextRequest) {
             );
             await logActivity(actingUser, `NUEVO MONITOREO: ${data.parameter}`, 'MONITOREOS', `Lugar: ${data.location}`);
             return NextResponse.json({ success: true, id: res.rows?.[0]?.id || 0 });
+        }
+
+        if (action === 'update') {
+            if (!id) return NextResponse.json({ success: false, error: 'ID required for update' }, { status: 400 });
+            await db.execute(
+                `UPDATE monitoring_records
+                 SET date = ?, agent_type = ?, parameter = ?, location = ?, files = ?
+                 WHERE id = ?`,
+                [
+                    data.date || '',
+                    data.agentType || '',
+                    data.parameter || '',
+                    data.location || '',
+                    JSON.stringify(data.files || []),
+                    id
+                ]
+            );
+            await logActivity(actingUser, `EDICIÓN DE MONITOREO: ${data.parameter}`, 'MONITOREOS', `Fecha: ${data.date} | Lugar: ${data.location}`);
+            return NextResponse.json({ success: true, id });
         }
 
         if (action === 'delete') {

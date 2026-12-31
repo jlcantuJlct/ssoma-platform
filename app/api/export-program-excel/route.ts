@@ -689,7 +689,7 @@ const OFFICIAL_OBJECTIVES = [
     { id: 'obj5', num: 5, fullTitle: '5. Identificar y realizar el seguimiento al personal con enfermedades ocupacionales (Vigilancia de Salud)' },
     { id: 'obj6', num: 6, fullTitle: '6. Garantizar la preparación y respuesta oportuna ante emergencias en obra' },
     { id: 'obj7', num: 7, fullTitle: '7. Asegurar el cumplimiento ambiental, manejo de residuos sólidos y Plan de Manejo Ambiental (PMA)' },
-    { id: 'obj8', num: 8, fullTitle: '8. Garantizar el cumplimiento y actualización de la matriz de requisitos legales aplicables en seguridad, salud ocupacional y medio ambiente.' },
+    { id: 'obj8', num: 8, fullTitle: '8. Garantizar el cumplimiento y actualización de la matriz de requisitos legales aplicables en SSTMA.' },
     { id: 'obj9', num: 9, fullTitle: '9. Promover y ejecutar acciones de mejora continua derivados de inspecciones, auditorías, incidentes y revisiones del sistema de gestión SSTMA.' },
 ];
 

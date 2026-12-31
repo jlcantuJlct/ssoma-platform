@@ -1,5 +1,77 @@
 [
   {
+    "id": "25eaa84b-6c4e-4adb-a576-239e2dbe6942",
+    "user_name": "Jose Luis Cancino",
+    "action": "EDICIÓN DE MONITOREO: Físico, Químico, Ergonómico",
+    "module": "MONITOREOS",
+    "details": "Fecha: 2026-09-30 | Lugar: Red Vial 6",
+    "timestamp": "2026-12-31T15:18:37.446Z"
+  },
+  {
+    "id": "6236b020-7172-4f1c-bdc0-abf6881d7d4f",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T15:00:54.034Z"
+  },
+  {
+    "id": "a8939b2f-314f-4d6d-a5d1-2bd77866da9e",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T15:00:52.514Z"
+  },
+  {
+    "id": "4d01113b-2cb7-45e0-a023-921c4b1e431e",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 9 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T14:58:17.908Z"
+  },
+  {
+    "id": "3d333fdb-4555-4e86-90d6-bd075c85e94c",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T14:53:30.745Z"
+  },
+  {
+    "id": "32b19ac5-3385-4c7f-9a03-22fe7b49b0e6",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T14:53:27.040Z"
+  },
+  {
+    "id": "237895c7-ec69-46e4-9f70-1425b85021a8",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T14:26:53.965Z"
+  },
+  {
+    "id": "17a720c5-c68c-44b4-b288-b1ec8a096a8d",
+    "user_name": "Jose Luis Cancino",
+    "action": "SINCRONIZACIÓN DESVÍOS: 8 items",
+    "module": "Desvío",
+    "details": "Última carga",
+    "timestamp": "2026-12-31T14:26:53.139Z"
+  },
+  {
+    "id": "0d1fe202-5f01-47f1-9b6c-0e409750439b",
+    "user_name": "Jose Luis Cancino",
+    "action": "NUEVO MONITOREO: Físico, Químico, Ergonómico",
+    "module": "MONITOREOS",
+    "details": "Lugar: Red Vial 6",
+    "timestamp": "2026-12-31T12:23:12.797Z"
+  },
+  {
     "id": "665dc05d-728d-414b-9173-b2d313282afb",
     "user_name": "Jose Luis Cancino",
     "action": "SINCRONIZACIÓN DESVÍOS: 8 items",

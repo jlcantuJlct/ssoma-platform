@@ -72,8 +72,8 @@ export default function AuditoriaPage() {
                 <div className="max-w-7xl mx-auto space-y-6">
                     
                     <div className="mb-4">
-                        <h1 className="text-2xl font-black text-white tracking-tighter">Auditoría y Registro de Actividad</h1>
-                        <p className="text-sm text-slate-400">Rastro de acciones en la plataforma</p>
+                        <h1 className="text-2xl font-black text-white tracking-tighter">Bitácora de Actividad del Sistema</h1>
+                        <p className="text-sm text-slate-400">Historial de acciones y movimientos de usuarios en la plataforma</p>
                     </div>
 
                     {/* Controles Superiores */}

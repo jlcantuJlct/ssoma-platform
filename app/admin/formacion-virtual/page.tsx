@@ -48,6 +48,7 @@ export default function AdminFormacionVirtual() {
     const [regTrainer, setRegTrainer] = useState<string>('Jose Luis Cancino Tueros');
     const [downloadingFsig, setDownloadingFsig] = useState<boolean>(false);
     const [downloadingFsigPdf, setDownloadingFsigPdf] = useState<boolean>(false);
+    const [downloadingRowKey, setDownloadingRowKey] = useState<string | null>(null);
 
     // Individual Evaluation Evidence / Viewer State
     const [exportingResultId, setExportingResultId] = useState<number | null>(null);
@@ -193,6 +194,22 @@ export default function AdminFormacionVirtual() {
         if (nameKey && !signatureByNameMap.has(nameKey)) signatureByNameMap.set(nameKey, reg.user_signature);
     });
 
+    const toPeruIsoDate = (dateValue?: string | Date | null): string => {
+        if (!dateValue) return '';
+        const d = new Date(dateValue);
+        if (isNaN(d.getTime())) return '';
+        try {
+            return new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'America/Lima',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(d);
+        } catch {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+    };
+
     // Asistencia F-SIG-056: solo trabajadores que culminaron y APROBARON su evaluación (1 fila por DNI + capacitación)
     const approvedAttendanceList = (() => {
         const seen = new Set<string>();
@@ -203,10 +220,9 @@ export default function AdminFormacionVirtual() {
             if (regFilterTraining !== 'all' && String(r.training_id || '') !== regFilterTraining) {
                 continue;
             }
-            if (regFilterDate && r.created_at) {
-                const d = new Date(r.created_at);
-                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                if (iso !== regFilterDate) continue;
+            const isoDate = toPeruIsoDate(r.created_at);
+            if (regFilterDate && isoDate && isoDate !== regFilterDate) {
+                continue;
             }
             const cleanName = String(r.user_name || '').replace(/^\d+\s*-\s*/, '').trim().toUpperCase();
             const dniKey = String(r.user_dni || '').trim();
@@ -220,13 +236,30 @@ export default function AdminFormacionVirtual() {
                 (cleanName ? signatureByNameMap.get(cleanName) : '') ||
                 '';
 
+            const displayDate = isoDate
+                ? `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}`
+                : '';
+
             list.push({
                 ...r,
                 clean_user_name: cleanName || r.user_name,
                 resolved_signature: resolvedSignature,
+                iso_date: isoDate,
+                display_date: displayDate,
             });
         }
         return list;
+    })();
+
+    // Conteo de asistentes agrupados por capacitación + fecha (para descarga por fila)
+    const attendanceGroupCounts = (() => {
+        const counts = new Map<string, number>();
+        for (const r of approvedAttendanceList) {
+            if (!r.iso_date) continue;
+            const key = `${r.training_id || ''}::${r.iso_date}`;
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        return counts;
     })();
 
     const isConsentAcceptedRecord = (r: any) =>
@@ -715,13 +748,29 @@ export default function AdminFormacionVirtual() {
         XLSX.writeFile(wb, `Control_Capacitaciones_${new Date().toISOString().slice(0, 10)}.xlsx`);
     };
 
-    const exportToFSIG056 = async (overrideTrainingId?: string) => {
-        setDownloadingFsig(true);
+    const exportToFSIG056 = async (overrideTrainingId?: string, overrideDate?: string, rowLoadingKey?: string) => {
+        const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
+        const effectiveDate = overrideDate !== undefined ? overrideDate : regFilterDate;
+
+        if ((!tId || tId === 'all') && overrideTrainingId === undefined) {
+            const distinctTrainings = new Set(
+                approvedAttendanceList.map((r) => String(r.training_id || '')).filter(Boolean)
+            );
+            if (distinctTrainings.size > 1) {
+                alert('No se pueden mezclar distintas capacitaciones o inducciones en un mismo registro F-SIG-056. Selecciona una Capacitación específica o usa el botón de descarga en la fila correspondiente.');
+                return;
+            }
+        }
+
+        if (rowLoadingKey) {
+            setDownloadingRowKey(rowLoadingKey);
+        } else {
+            setDownloadingFsig(true);
+        }
         try {
             const params = new URLSearchParams();
-            const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
             if (tId && tId !== 'all') params.set('trainingId', tId);
-            if (regFilterDate) params.set('date', regFilterDate);
+            if (effectiveDate) params.set('date', effectiveDate);
             if (regEventType) params.set('eventType', regEventType);
             if (regTrainer.trim()) params.set('capacitador', regTrainer.trim());
 
@@ -735,7 +784,7 @@ export default function AdminFormacionVirtual() {
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            const dateSuffix = regFilterDate || new Date().toISOString().slice(0, 10);
+            const dateSuffix = effectiveDate || new Date().toISOString().slice(0, 10);
             a.download = `F-SIG-056_Registro_Capacitacion_${dateSuffix}.xlsx`;
             document.body.appendChild(a);
             a.click();
@@ -745,17 +794,37 @@ export default function AdminFormacionVirtual() {
             console.error(error);
             alert('Ocurrió un error al descargar el formato F-SIG-056.');
         } finally {
-            setDownloadingFsig(false);
+            if (rowLoadingKey) {
+                setDownloadingRowKey(null);
+            } else {
+                setDownloadingFsig(false);
+            }
         }
     };
 
-    const exportToFSIG056Pdf = async (overrideTrainingId?: string) => {
-        setDownloadingFsigPdf(true);
+    const exportToFSIG056Pdf = async (overrideTrainingId?: string, overrideDate?: string, rowLoadingKey?: string) => {
+        const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
+        const effectiveDate = overrideDate !== undefined ? overrideDate : regFilterDate;
+
+        if ((!tId || tId === 'all') && overrideTrainingId === undefined) {
+            const distinctTrainings = new Set(
+                approvedAttendanceList.map((r) => String(r.training_id || '')).filter(Boolean)
+            );
+            if (distinctTrainings.size > 1) {
+                alert('No se pueden mezclar distintas capacitaciones o inducciones en un mismo registro F-SIG-056. Selecciona una Capacitación específica o usa el botón de descarga en la fila correspondiente.');
+                return;
+            }
+        }
+
+        if (rowLoadingKey) {
+            setDownloadingRowKey(rowLoadingKey);
+        } else {
+            setDownloadingFsigPdf(true);
+        }
         try {
             const params = new URLSearchParams();
-            const tId = overrideTrainingId !== undefined ? overrideTrainingId : regFilterTraining;
             if (tId && tId !== 'all') params.set('trainingId', tId);
-            if (regFilterDate) params.set('date', regFilterDate);
+            if (effectiveDate) params.set('date', effectiveDate);
             if (regEventType) params.set('eventType', regEventType);
             if (regTrainer.trim()) params.set('capacitador', regTrainer.trim());
             params.set('format', 'json');
@@ -771,7 +840,11 @@ export default function AdminFormacionVirtual() {
             console.error(error);
             alert('Ocurrió un error al descargar el PDF F-SIG-056.');
         } finally {
-            setDownloadingFsigPdf(false);
+            if (rowLoadingKey) {
+                setDownloadingRowKey(null);
+            } else {
+                setDownloadingFsigPdf(false);
+            }
         }
     };
 
@@ -1921,11 +1994,31 @@ export default function AdminFormacionVirtual() {
                                     <th className="p-4 font-semibold border-b border-slate-200">Capacitación</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Nota</th>
                                     <th className="p-4 font-semibold border-b border-slate-200">Firma</th>
+                                    <th className="p-4 font-semibold border-b border-slate-200 text-center whitespace-nowrap">Descargar Asistencia</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {approvedAttendanceList.map((r, i) => (
-                                    <tr key={r.id || i} className="border-b border-slate-100 hover:bg-slate-50">
+                                {approvedAttendanceList.map((r, i) => {
+                                    const rowId = String(r.id || i);
+                                    const groupKey = `${r.training_id || ''}::${r.iso_date || ''}`;
+                                    const groupCount = r.iso_date ? (attendanceGroupCounts.get(groupKey) || 1) : 1;
+                                    const xlsxKey = `${rowId}:xlsx`;
+                                    const pdfKey = `${rowId}:pdf`;
+                                    const isDownloadingThisXlsx = downloadingRowKey === xlsxKey;
+                                    const isDownloadingThisPdf = downloadingRowKey === pdfKey;
+                                    const tooltipText = r.display_date
+                                        ? `Descargar F-SIG-056 del ${r.display_date} (${groupCount} ${groupCount === 1 ? 'asistente' : 'asistentes'} en esta capacitación)`
+                                        : 'Descargar F-SIG-056 de esta capacitación';
+                                    const rowPalette = [
+                                        'bg-sky-50/80 border-l-4 border-l-sky-400 hover:bg-sky-100/80',
+                                        'bg-amber-50/75 border-l-4 border-l-amber-400 hover:bg-amber-100/80',
+                                        'bg-emerald-50/75 border-l-4 border-l-emerald-400 hover:bg-emerald-100/80',
+                                        'bg-violet-50/75 border-l-4 border-l-violet-400 hover:bg-violet-100/80',
+                                    ];
+                                    const rowColorClass = rowPalette[i % rowPalette.length];
+
+                                    return (
+                                    <tr key={r.id || i} className={`border-b border-slate-200 transition-colors ${rowColorClass}`}>
                                         <td className="p-4 text-sm text-slate-500 whitespace-nowrap">
                                             {r.created_at ? new Date(r.created_at).toLocaleString('es-PE') : '-'}
                                         </td>
@@ -1949,11 +2042,43 @@ export default function AdminFormacionVirtual() {
                                                 <span className="text-xs text-slate-400">Sin firma</span>
                                             )}
                                         </td>
+                                        <td className="p-3 whitespace-nowrap">
+                                            <div className="flex flex-col items-center gap-1">
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => exportToFSIG056(String(r.training_id || ''), r.iso_date || '', xlsxKey)}
+                                                        disabled={downloadingRowKey !== null}
+                                                        title={tooltipText}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors disabled:opacity-50"
+                                                    >
+                                                        {isDownloadingThisXlsx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                                                        Excel
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => exportToFSIG056Pdf(String(r.training_id || ''), r.iso_date || '', pdfKey)}
+                                                        disabled={downloadingRowKey !== null}
+                                                        title={tooltipText}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 shadow-sm transition-colors disabled:opacity-50"
+                                                    >
+                                                        {isDownloadingThisPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                                                        PDF
+                                                    </button>
+                                                </div>
+                                                {r.display_date && (
+                                                    <span className="text-[11px] text-slate-500 font-medium">
+                                                        {r.display_date} · {groupCount} {groupCount === 1 ? 'asistente' : 'asistentes'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                                 {approvedAttendanceList.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="p-6 text-center text-slate-500">
+                                        <td colSpan={8} className="p-6 text-center text-slate-500">
                                             No hay trabajadores con evaluación aprobada para los filtros seleccionados.
                                         </td>
                                     </tr>

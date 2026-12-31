@@ -68,9 +68,8 @@ const tools: { category: string; items: ToolItem[] }[] = [
     {
         category: "Informes y Gestión",
         items: [
-            { name: "Doc. Gestión SSTMA", href: "/sstma-docs", icon: ClipboardCheck, color: "text-emerald-500" },
             { name: "Compras Locales", href: "/compras-locales", icon: ShoppingCart, color: "text-fuchsia-500" },
-            { name: "Control de Informes", href: "/informes", icon: FileText, color: "text-violet-500" },
+            { name: "Auditoría del Sistema de Gestión", href: "/informes", icon: ShieldCheck, color: "text-violet-500" },
             { name: "Control de Accidentabilidad", href: "/reports", icon: TrendingDown, color: "text-pink-500" },
             { name: "Control de Actas de Superv.", href: "/actas-supervision", icon: ClipboardSignature, color: "text-pink-500" },
             { name: "Certificados de Equipo", href: "/equipment-certs", icon: Truck, color: "text-blue-500" },
@@ -79,7 +78,7 @@ const tools: { category: string; items: ToolItem[] }[] = [
             { name: "Generar Informe Word", href: "/monthly-report", icon: FileText, color: "text-emerald-500", adminOnly: true },
             { name: "Anexos OSITRAN", href: "/ositran-report", icon: FileText, color: "text-amber-500", adminOnly: true },
             { name: "Archivo Central SharePoint", href: "/export-center", icon: ExternalLink, color: "text-cyan-500", adminOnly: true },
-            { name: "Auditoría / Actividad", href: "/auditoria", icon: ClipboardList, color: "text-indigo-400", adminOnly: true },
+            { name: "Bitácora de Actividad", href: "/auditoria", icon: ClipboardList, color: "text-indigo-400", adminOnly: true },
             { name: "Configuración Maestros", href: "/settings", icon: Settings, color: "text-pink-500", adminOnly: true },
         ]
     }

@@ -86,7 +86,7 @@ const OBJECTIVES = [
     { id: 'obj5', label: 'OBJ 05: Vigilancia de Salud y EMO', fullTitle: '5. Identificar y realizar el seguimiento al personal con enfermedades ocupacionales (Vigilancia de Salud)', icon: Stethoscope, color: 'text-pink-400', bg: 'bg-pink-500/10' },
     { id: 'obj6', label: 'OBJ 06: Emergencias y Simulacros', fullTitle: '6. Garantizar la preparación y respuesta oportuna ante emergencias en obra', icon: Siren, color: 'text-teal-400', bg: 'bg-teal-500/10' },
     { id: 'obj7', label: 'OBJ 07: Gestión Ambiental y PMA', fullTitle: '7. Asegurar el cumplimiento ambiental, manejo de residuos sólidos y Plan de Manejo Ambiental (PMA)', icon: Leaf, color: 'text-green-400', bg: 'bg-green-500/10' },
-    { id: 'obj8', label: 'OBJ 08: Requisitos Legales SSTMA', fullTitle: '8. Garantizar el cumplimiento y actualización de la matriz de requisitos legales aplicables en seguridad, salud ocupacional y medio ambiente.', icon: Shield, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+    { id: 'obj8', label: 'OBJ 08: Requisitos Legales SSTMA', fullTitle: '8. Garantizar el cumplimiento y actualización de la matriz de requisitos legales aplicables en SSTMA.', icon: Shield, color: 'text-amber-400', bg: 'bg-amber-500/10' },
     { id: 'obj9', label: 'OBJ 09: Mejora Continua y Auditorías', fullTitle: '9. Promover y ejecutar acciones de mejora continua derivados de inspecciones, auditorías, incidentes y revisiones del sistema de gestión SSTMA.', icon: GraduationCap, color: 'text-cyan-400', bg: 'bg-cyan-500/10' },
 ];
 
@@ -152,6 +152,8 @@ export default function ProgramPage() {
     const [risstmaRecords, setRisstmaRecords] = useState<any[]>([]);
     const [reporteAcRecords, setReporteAcRecords] = useState<any[]>([]);
     const [pesajeRecords, setPesajeRecords] = useState<any[]>([]);
+    const [auditRecords, setAuditRecords] = useState<any[]>([]);
+    const [monitoreoRecords, setMonitoreoRecords] = useState<any[]>([]);
     const [trainingSubprograms, setTrainingSubprograms] = useState<Record<string, TrainingSubprogram>>({
         subprog_seguridad: DEFAULT_SUBPROGRAM_CAP_SEGURIDAD,
         subprog_salud: DEFAULT_SUBPROGRAM_CAP_SALUD,
@@ -572,7 +574,7 @@ export default function ProgramPage() {
                 if (petarData.success) setPetarRecords(petarData.records);
 
                 // 8. Load Desvios (Control de Documentos de Gestión) from cloud
-                const detourRes = await fetch(`/api/desvio-records?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
+                const detourRes = await fetch(`/api/desvio-records?workspace=${wsParam}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
                 const detourData = await detourRes.json();
                 if (detourData.success && Array.isArray(detourData.records)) {
                     const parsedDetours = detourData.records.map((r: any) => {
@@ -612,6 +614,13 @@ export default function ProgramPage() {
                     setPesajeRecords(pesajeData.records);
                 }
 
+                // 14. Load Auditoría del Sistema de Gestión (/api/informes-records) from cloud
+                const auditRes = await fetch(`/api/informes-records?workspace=${wsParam}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
+                const auditData = await auditRes.json();
+                if (auditData.success && Array.isArray(auditData.records)) {
+                    setAuditRecords(auditData.records);
+                }
+
                 const subprogRes = await fetch(`/api/training-subprograms?workspace=${wsParam}&_t=${Date.now()}`, { cache: 'no-store' });
                 const subprogData = await subprogRes.json();
                 if (subprogData.success && subprogData.subprograms) setTrainingSubprograms(subprogData.subprograms);
@@ -638,7 +647,40 @@ export default function ProgramPage() {
             }
         };
         loadData();
-    }, [user?.workspace]);
+    }, [user?.workspace, activeYear]);
+
+    // Carga independiente y garantizada de Auditoría del Sistema de Gestión (evita bloqueos si otro endpoint falla)
+    useEffect(() => {
+        const loadAuditRecords = async () => {
+            try {
+                const currentWs = user?.workspace || 'Red Vial 6';
+                const wsParam = encodeURIComponent(currentWs);
+                const res = await fetch(`/api/informes-records?workspace=${wsParam}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (data.success && Array.isArray(data.records)) {
+                    setAuditRecords(data.records);
+                }
+            } catch (err) {
+                console.warn("Error fetching audit records independently:", err);
+            }
+        };
+        loadAuditRecords();
+
+        const loadMonitoreoRecords = async () => {
+            try {
+                const currentWs = user?.workspace || 'Red Vial 6';
+                const wsParam = encodeURIComponent(currentWs);
+                const res = await fetch(`/api/monitoreos?workspace=${wsParam}&year=${activeYear}&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (data.success && Array.isArray(data.records)) {
+                    setMonitoreoRecords(data.records);
+                }
+            } catch (err) {
+                console.warn("Error fetching monitoreo records independently:", err);
+            }
+        };
+        loadMonitoreoRecords();
+    }, [user?.workspace, activeYear]);
 
     // ─────────────────────────────────────────────────────────────────────────
     // HANDLE OBSERVATION (NO CONFORME)
@@ -1178,8 +1220,16 @@ export default function ProgramPage() {
                 if (!grouped['OTROS']) grouped['OTROS'] = {};
             }
 
-            if (!grouped[key][item.description]) {
-                grouped[key][item.description] = { 
+            let displayDesc = item.description;
+            const normDesc = normalize(displayDesc || '');
+            if (targetObjId === 'obj8' && (normDesc.includes('requisitos legales') || normDesc.includes('requisito legal')) && normDesc.includes('mensual')) {
+                displayDesc = 'Revisión y actualización de la matriz de requisitos legales';
+            } else if (targetObjId === 'obj9' && (normDesc.includes('auditoria interna del sistema integrado') || (normDesc.includes('auditoria') && normDesc.includes('revision por la direccion')))) {
+                displayDesc = 'Auditoría del Sistema de Gestión';
+            }
+
+            if (!grouped[key][displayDesc]) {
+                grouped[key][displayDesc] = { 
                     programmed: new Array(12).fill(0), 
                     executed: new Array(12).fill(0),
                     executionRecords: {},
@@ -1203,7 +1253,7 @@ export default function ProgramPage() {
                 } catch (e) { }
             }
 
-            if (m >= 0 && m <= 11) grouped[key][item.description].programmed[m]++;
+            if (m >= 0 && m <= 11) grouped[key][displayDesc].programmed[m]++;
         });
 
         // Cache descriptions to avoid millions of string operations
@@ -1577,6 +1627,12 @@ export default function ProgramPage() {
             ) {
                 mappedObjId = 'obj7';
                 matchPredicate = d => d.includes('aspecto') || d.includes('impacto') || d.includes('iaa') || d.includes('iias');
+            } else if (
+                catId === 'MATRIZ_REQUISITOS_LEGALES' ||
+                catRaw.includes('requisitos legales') || catRaw.includes('requisito legal') || catRaw.includes('matriz legal')
+            ) {
+                mappedObjId = 'obj8';
+                matchPredicate = d => d.includes('requisitos legales') || d.includes('requisito legal') || d.includes('matriz legal');
             }
 
             if (mappedObjId && targetObjId !== mappedObjId) return;
@@ -1756,6 +1812,91 @@ export default function ProgramPage() {
                     grouped[areaKey][resRowKey].executed[m] = Math.max(grouped[areaKey][resRowKey].executed[m] || 0, 1);
                 }
             }
+        }
+
+        // 14. Map Auditoría del Sistema de Gestión (ISO 45001 / 14001) -> OBJ 09
+        if (targetObjId === 'obj9' && auditRecords.length > 0) {
+            const FULL_MONTH_NAMES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+            auditRecords.forEach(aud => {
+                const normMonth = aud.month ? normalize(String(aud.month)).toUpperCase() : '';
+                const monthNameIdx = normMonth ? FULL_MONTH_NAMES.indexOf(normMonth) : -1;
+                const m = monthNameIdx >= 0 ? monthNameIdx : getMonthFromStr(aud.date);
+                if (m < 0 || m > 11) return;
+
+                const fileUrlsArr = Array.isArray(aud.fileUrls)
+                    ? aud.fileUrls
+                    : (aud.file_url ? [aud.file_url] : []);
+                const primaryFileUrl = fileUrlsArr[0] || aud.file_url || '';
+
+                for (const areaKey in grouped) {
+                    const auditRowKey = Object.keys(grouped[areaKey]).find(k => {
+                        const l = normalize(k);
+                        return l.includes('auditoria') || l.includes('sistema de gestion') || (l.includes('revision') && l.includes('direccion'));
+                    });
+                    if (!auditRowKey) continue;
+
+                    grouped[areaKey][auditRowKey].executed[m]++;
+                    if (!grouped[areaKey][auditRowKey].executionRecords[m]) {
+                        grouped[areaKey][auditRowKey].executionRecords[m] = [];
+                    }
+                    grouped[areaKey][auditRowKey].executionRecords[m].push({
+                        ...aud,
+                        _type: 'AUDITORIA',
+                        inspection_type: aud.auditType || aud.audit_type || 'Auditoría del Sistema de Gestión',
+                        activity: aud.auditType || aud.audit_type || 'Auditoría del Sistema de Gestión',
+                        responsible: aud.responsable || 'Jefe de SSOMA',
+                        location: aud.zona || 'Red Vial 6',
+                        area: 'SEGURIDAD',
+                        status: 'Ejecutado',
+                        observations: aud.description || `Informe de Auditoría del Sistema de Gestión (${FULL_MONTH_NAMES[m]})`,
+                        evidence_pdf: primaryFileUrl,
+                        fileUrls: fileUrlsArr,
+                    });
+                    break;
+                }
+            });
+        }
+
+        // 15. Map Monitoreos Ocupacionales (/api/monitoreos) -> OBJ 05 (Ejecución de monitoreos ocupacionales...)
+        if (targetObjId === 'obj5' && monitoreoRecords.length > 0) {
+            monitoreoRecords.forEach(mon => {
+                const m = getMonthFromStr(mon.date);
+                if (m < 0 || m > 11) return;
+
+                const rawFiles = Array.isArray(mon.files) ? mon.files : [];
+                const fileUrlsArr = rawFiles
+                    .map((f: any) => (typeof f === 'string' ? f : f?.url || f?.fileUrl || ''))
+                    .filter((u: string) => typeof u === 'string' && u.trim().length > 0);
+                const primaryFileUrl = fileUrlsArr[0] || '';
+
+                for (const areaKey in grouped) {
+                    const monRowKey = Object.keys(grouped[areaKey]).find(k => {
+                        const l = normalize(k);
+                        return l.includes('monitoreo') || l.includes('higiene ocupacional') || l.includes('agentes ocupacionales');
+                    });
+                    if (!monRowKey) continue;
+
+                    grouped[areaKey][monRowKey].executed[m]++;
+                    if (!grouped[areaKey][monRowKey].executionRecords[m]) {
+                        grouped[areaKey][monRowKey].executionRecords[m] = [];
+                    }
+                    const monTitle = [mon.agentType, mon.parameter].filter(Boolean).join(' — ') || 'Monitoreo Ocupacional';
+                    grouped[areaKey][monRowKey].executionRecords[m].push({
+                        ...mon,
+                        _type: 'MONITOREO',
+                        inspection_type: monTitle,
+                        activity: monTitle,
+                        responsible: 'SSOMA / Salud Ocupacional',
+                        location: mon.location || 'Red Vial 6',
+                        area: 'SALUD',
+                        status: 'Ejecutado',
+                        observations: `Monitoreo Ocupacional (${mon.agentType || '-'}): ${mon.parameter || '-'}`,
+                        evidence_pdf: primaryFileUrl,
+                        fileUrls: fileUrlsArr,
+                    });
+                    break;
+                }
+            });
         }
 
         return grouped;
@@ -1983,7 +2124,7 @@ export default function ProgramPage() {
             allActivities: allActivitiesList
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedMonitorMonths, programData, executedInspections, hhcRecords, evidenceRecords, pmaRecords, atsRecords, petarRecords, detourRecords, simulacroRecords, brigadistaRecords, risstmaRecords, reporteAcRecords, pesajeRecords]);
+    }, [selectedMonitorMonths, programData, executedInspections, hhcRecords, evidenceRecords, pmaRecords, atsRecords, petarRecords, detourRecords, simulacroRecords, brigadistaRecords, risstmaRecords, reporteAcRecords, pesajeRecords, auditRecords, monitoreoRecords]);
 
     const sidebarTotals = useMemo(() => {
         const totals: Record<string, { p: number, e: number }> = {};

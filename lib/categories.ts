@@ -55,6 +55,7 @@ export const DETOUR_CATEGORIES: DetourCategory[] = [
     { id: "IPERC", area: "SEGURIDAD", label: "IPERC (Línea Base / Continuo)", hint: "Matriz de Identificación de Peligros, Evaluación de Riesgos y Controles." },
     { id: "PROCEDIMIENTOS", area: "SEGURIDAD", label: "Procedimientos (PETS / Estándares)", hint: "Procedimientos Escritos de Trabajo Seguro y estándares operacionales." },
     { id: "MAPAS_RIESGO", area: "SEGURIDAD", label: "Mapas de Riesgo y Evacuación", hint: "Planos de mapas de riesgo, rutas de evacuación y puntos de reunión." },
+    { id: "MATRIZ_REQUISITOS_LEGALES", area: "SEGURIDAD", label: "Matriz de Requisitos Legales", hint: "Revisión y actualización de la matriz de requisitos legales SSTMA." },
     // MEDIO AMBIENTE
     { id: "IIAS", area: "MEDIO AMBIENTE", label: "IIAS (Impactos Ambientales)", hint: "Identificación y Evaluación de Aspectos e Impactos Ambientales (IIAS)." },
     { id: "CUADRO_RESUMEN_IMPACTOS", area: "MEDIO AMBIENTE", label: "Cuadro de Resumen de Impactos", hint: "Cuadro consolidado de resumen de impactos ambientales del proyecto." },

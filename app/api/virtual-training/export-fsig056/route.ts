@@ -6,6 +6,7 @@ import ExcelJS from 'exceljs';
 import db from '@/lib/db';
 import { getRequestWorkspace } from '@/lib/workspace';
 import { ensureRegistrationsTable } from '../registrations/route';
+import { resolveDriveUrlToBase64 } from '@/lib/driveMedia';
 
 const TEMPLATE_RELATIVE_PATH = path.join(
     'public',
@@ -20,6 +21,8 @@ const SSOMA_SIGNATURE_RELATIVE_PATH = path.join(
     'digital',
     'Firma y Sello JCTB .png'
 );
+
+const OFFICIAL_LOGO_RELATIVE_PATH = path.join('public', 'logo_internas.jpg');
 
 function normalizeText(value: string): string {
     return (value || '')
@@ -44,7 +47,16 @@ function cleanWorkerName(rawName: string): string {
 function toLocalIsoDate(dateValue: string | Date): string {
     const d = new Date(dateValue);
     if (isNaN(d.getTime())) return '';
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Lima',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(d);
+    } catch {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
 }
 
 export async function GET(req: NextRequest) {
@@ -83,19 +95,22 @@ export async function GET(req: NextRequest) {
         regQuery += ` ORDER BY created_at ASC, id ASC`;
 
         let allRegistrations = await db.fetchAll(regQuery, regParams);
-        // Also keep a map of latest signature per DNI across all registrations in this workspace
+        // Also keep a map of latest non-empty signature per DNI/Name (prioritizing current workspace)
         const allWorkspaceRegs = await db.fetchAll(
-            `SELECT user_dni, user_name, user_signature FROM virtual_training_registrations WHERE workspace = ? ORDER BY id DESC`,
+            `SELECT user_dni, user_name, user_signature
+             FROM virtual_training_registrations
+             WHERE user_signature IS NOT NULL AND user_signature != ''
+             ORDER BY CASE WHEN workspace = ? THEN 0 ELSE 1 END, id DESC`,
             [workspace]
         );
         const signatureByDni = new Map<string, string>();
         const signatureByName = new Map<string, string>();
         for (const r of allWorkspaceRegs) {
-            if (r.user_signature) {
+            if (r.user_signature && String(r.user_signature).trim()) {
                 const dniKey = String(r.user_dni || '').trim();
                 const nameKey = cleanWorkerName(r.user_name || '');
-                if (dniKey && !signatureByDni.has(dniKey)) signatureByDni.set(dniKey, r.user_signature);
-                if (nameKey && !signatureByName.has(nameKey)) signatureByName.set(nameKey, r.user_signature);
+                if (dniKey && !signatureByDni.has(dniKey)) signatureByDni.set(dniKey, String(r.user_signature).trim());
+                if (nameKey && !signatureByName.has(nameKey)) signatureByName.set(nameKey, String(r.user_signature).trim());
             }
         }
 
@@ -123,6 +138,22 @@ export async function GET(req: NextRequest) {
             allRegistrations = allRegistrations.filter((r: any) => toLocalIsoDate(r.created_at) === date);
         }
 
+        // Never mix different trainings / inductions in the same F-SIG-056 attendance register
+        if (!trainingId || trainingId === 'all') {
+            const distinctTrainingIds = new Set(
+                passedResults.map((r: any) => String(r.training_id || '')).filter(Boolean)
+            );
+            if (distinctTrainingIds.size > 1) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        error: 'No se pueden mezclar distintas capacitaciones o inducciones en un mismo registro F-SIG-056. Selecciona una Capacitación específica o usa el botón de descarga en la fila correspondiente.',
+                    },
+                    { status: 400 }
+                );
+            }
+        }
+
         // Build final participant list:
         // Strictly workers who finished and PASSED the evaluation, ordered chronologically.
         const participants: Array<{
@@ -145,7 +176,7 @@ export async function GET(req: NextRequest) {
             if (dedupKey) seenKeys.add(dedupKey);
 
             const sig =
-                r.user_signature ||
+                (r.user_signature && String(r.user_signature).trim()) ||
                 (dni ? signatureByDni.get(dni) : '') ||
                 (cleanName ? signatureByName.get(cleanName) : '') ||
                 '';
@@ -160,6 +191,15 @@ export async function GET(req: NextRequest) {
                 score: r.score,
             });
         }
+
+        // Hydrate any Google Drive / HTTP signature URLs to Base64 data URLs so both Excel and PDF render them reliably
+        await Promise.all(
+            participants.map(async (p) => {
+                if (p.user_signature && /^https?:\/\//i.test(p.user_signature)) {
+                    p.user_signature = await resolveDriveUrlToBase64(p.user_signature);
+                }
+            })
+        );
 
         // Resolve Tema (training title selected)
         let topicTitle = customTopic;
@@ -191,6 +231,12 @@ export async function GET(req: NextRequest) {
         await wb.xlsx.readFile(templatePath);
         const ws = wb.worksheets[0];
 
+        // Load official CASA logo (public/logo_internas.jpg)
+        const officialLogoPath = path.join(process.cwd(), OFFICIAL_LOGO_RELATIVE_PATH);
+        const officialLogoBase64 = fs.existsSync(officialLogoPath)
+            ? fs.readFileSync(officialLogoPath).toString('base64')
+            : null;
+
         // If JSON format requested (for client-side F-SIG-056 PDF generation), return all computed data + images
         if (outputFormat === 'json') {
             const refDateJson = date
@@ -204,18 +250,10 @@ export async function GET(req: NextRequest) {
                 year: 'numeric',
             });
 
-            // Extract embedded logo from F-SIG-056 workbook if present
-            let logoDataUrl: string | null = null;
-            try {
-                const imgs = ws.getImages();
-                if (imgs.length > 0) {
-                    const media = (wb as any).getImage(imgs[0].imageId);
-                    if (media?.buffer) {
-                        const ext = media.extension || 'png';
-                        logoDataUrl = `data:image/${ext};base64,${Buffer.from(media.buffer).toString('base64')}`;
-                    }
-                }
-            } catch (e) {}
+            // Use official CASA logo for PDF
+            const logoDataUrl: string | null = officialLogoBase64
+                ? `data:image/jpeg;base64,${officialLogoBase64}`
+                : null;
 
             let ssomaSignatureDataUrl: string | null = null;
             const ssomaSigPathJson = path.join(process.cwd(), SSOMA_SIGNATURE_RELATIVE_PATH);
@@ -243,6 +281,29 @@ export async function GET(req: NextRequest) {
                     ssomaSignatureDataUrl,
                 },
             });
+        }
+
+        // Replace embedded template logo with official CASA logo (public/logo_internas.jpg) inside A1:B2
+        if (officialLogoBase64) {
+            try {
+                if (Array.isArray((ws as any)._media)) {
+                    (ws as any)._media = [];
+                }
+                if (Array.isArray((wb as any).media)) {
+                    (wb as any).media = [];
+                }
+                const logoImgId = wb.addImage({
+                    base64: officialLogoBase64,
+                    extension: 'jpeg',
+                });
+                ws.addImage(logoImgId, {
+                    tl: { col: 0.08, row: 0.28 },
+                    br: { col: 1.92, row: 1.72 },
+                    editAs: 'oneCell',
+                } as any);
+            } catch (logoErr) {
+                console.error('Error replacing F-SIG-056 logo:', logoErr);
+            }
         }
 
         // --- Header fields ---
@@ -345,9 +406,10 @@ export async function GET(req: NextRequest) {
             // Embed worker signature PNG at exact 5.10 cm (193 px) x 1.60 cm (60 px) in K{rowNum}:M{rowNum}
             if (p.user_signature && typeof p.user_signature === 'string' && p.user_signature.startsWith('data:image/')) {
                 try {
-                    const match = p.user_signature.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/);
+                    const match = p.user_signature.match(/^data:image\/(png|jpeg|jpg|gif);base64,(.+)$/i);
                     if (match) {
-                        const ext = match[1] === 'png' ? 'png' : 'jpeg';
+                        const rawExt = match[1].toLowerCase();
+                        const ext = rawExt === 'png' ? 'png' : rawExt === 'gif' ? 'gif' : 'jpeg';
                         const base64Data = match[2];
                         const imageId = wb.addImage({
                             base64: base64Data,
