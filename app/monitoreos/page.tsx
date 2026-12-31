@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
     Activity,
     Upload,
@@ -14,7 +14,9 @@ import {
     Wind,
     Zap,
     Ear,
-    DownloadCloud
+    DownloadCloud,
+    ChevronDown,
+    Check
 } from "lucide-react";
 import { getDriveViewerUrl, canDeleteRecord} from '@/lib/utils';
 import { exportTableToPDF, exportRecordToPDF } from "@/lib/pdfExport";
@@ -23,10 +25,29 @@ import { useAuth } from "@/lib/auth";
 import SearchableSelect from "@/components/SearchableSelect";
 import { SSOMA_LOCATIONS } from "@/lib/locations";
 
+const AGENT_OPTIONS = [
+    { value: 'Físico', label: 'Físico (Ruido, Iluminación, etc)' },
+    { value: 'Químico', label: 'Químico (Polvo, Gases)' },
+    { value: 'Ergonómico', label: 'Ergonómico (Posturas, Cargas)' },
+    { value: 'Psicosocial', label: 'Psicosocial' },
+    { value: 'Biológico', label: 'Biológico' },
+] as const;
+
+type AgentValue = typeof AGENT_OPTIONS[number]['value'];
+
+const parseAgents = (agentType: string): string[] =>
+    String(agentType || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+const hasAgent = (agentType: string, target: string): boolean =>
+    parseAgents(agentType).some(a => a.toLowerCase() === target.toLowerCase());
+
 type MonitoringRecord = {
     id: number;
     date: string;
-    agentType: 'Físico' | 'Químico' | 'Ergonómico' | 'Psicosocial' | 'Biológico';
+    agentType: string;
     parameter: string; // Ej: Ruido, Polvo, Iluminación
     location: string;
     files: string[];
@@ -38,10 +59,32 @@ export default function MonitoringPage() {
     const [isLoaded, setIsLoaded] = useState(false);
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
-        agentType: 'Físico' as const,
+        agentTypes: ['Físico'] as AgentValue[],
         parameter: '',
         location: ''
     });
+    const [isAgentDropdownOpen, setIsAgentDropdownOpen] = useState(false);
+    const agentDropdownRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const handleOutsideClick = (ev: MouseEvent) => {
+            if (agentDropdownRef.current && !agentDropdownRef.current.contains(ev.target as Node)) {
+                setIsAgentDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideClick);
+        return () => document.removeEventListener('mousedown', handleOutsideClick);
+    }, []);
+
+    const toggleAgent = (val: AgentValue) => {
+        setForm(prev => {
+            const exists = prev.agentTypes.includes(val);
+            const next = exists
+                ? prev.agentTypes.filter(a => a !== val)
+                : [...prev.agentTypes, val];
+            return { ...prev, agentTypes: next };
+        });
+    };
     const [files, setFiles] = useState<string[]>([]);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
@@ -116,11 +159,18 @@ export default function MonitoringPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (form.agentTypes.length === 0) return alert("Selecciona al menos un Tipo de Agente.");
         if (files.length === 0) return alert("Subir el informe de monitoreo (PDF).");
 
         try {
             setIsUploading(true);
-            const newRecordData = { ...form, files };
+            const newRecordData = {
+                date: form.date,
+                agentType: form.agentTypes.join(', '),
+                parameter: form.parameter,
+                location: form.location,
+                files
+            };
             
             const res = await fetch('/api/monitoreos', {
                 method: 'POST',
@@ -197,7 +247,7 @@ export default function MonitoringPage() {
                                     ];
                                     const filtered = records.filter(r => {
                                         const matchesDate = !filterDate || r.date === filterDate;
-                                        const matchesAgent = !filterAgent || r.agentType === filterAgent;
+                                        const matchesAgent = !filterAgent || hasAgent(r.agentType, filterAgent);
                                         const matchesLoc = !filterLocation || r.location.toLowerCase().includes(filterLocation.toLowerCase());
                                         return matchesDate && matchesAgent && matchesLoc;
                                     });
@@ -219,15 +269,79 @@ export default function MonitoringPage() {
                                         <label className="text-[10px] font-black text-slate-500 uppercase">Fecha del Monitoreo</label>
                                         <input name="form_date" type="date" value={form.date} onChange={e => setForm({...form, date: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:border-rose-500 outline-none" required />
                                     </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-slate-500 uppercase">Tipo de Agente</label>
-                                        <select name="form_agentType" value={form.agentType} onChange={e => setForm({...form, agentType: e.target.value as any})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:border-rose-500 outline-none">
-                                            <option value="Físico">Físico (Ruido, Iluminación, etc)</option>
-                                            <option value="Químico">Químico (Polvo, Gases)</option>
-                                            <option value="Ergonómico">Ergonómico (Posturas, Cargas)</option>
-                                            <option value="Psicosocial">Psicosocial</option>
-                                            <option value="Biológico">Biológico</option>
-                                        </select>
+                                    <div className="space-y-1 relative" ref={agentDropdownRef}>
+                                        <label className="text-[10px] font-black text-slate-500 uppercase">Tipo de Agente (Multiopción)</label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsAgentDropdownOpen(o => !o)}
+                                            className={`w-full bg-slate-950 border rounded-xl px-4 py-2 text-sm text-left flex items-center justify-between gap-2 transition-colors outline-none ${isAgentDropdownOpen ? 'border-rose-500' : 'border-slate-800 hover:border-slate-700'}`}
+                                        >
+                                            <div className="flex flex-wrap gap-1.5 flex-1 min-w-0">
+                                                {form.agentTypes.length === 0 ? (
+                                                    <span className="text-slate-500">Seleccionar uno o más agentes...</span>
+                                                ) : (
+                                                    form.agentTypes.map(ag => (
+                                                        <span
+                                                            key={ag}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[11px] font-bold"
+                                                        >
+                                                            {ag}
+                                                            <span
+                                                                role="button"
+                                                                tabIndex={0}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    toggleAgent(ag);
+                                                                }}
+                                                                className="hover:text-white cursor-pointer"
+                                                            >
+                                                                <X size={11} />
+                                                            </span>
+                                                        </span>
+                                                    ))
+                                                )}
+                                            </div>
+                                            <ChevronDown size={16} className={`text-slate-400 shrink-0 transition-transform ${isAgentDropdownOpen ? 'rotate-180 text-rose-400' : ''}`} />
+                                        </button>
+
+                                        {isAgentDropdownOpen && (
+                                            <div className="absolute left-0 right-0 mt-1.5 z-30 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl overflow-hidden">
+                                                <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-900/80">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setForm(prev => ({ ...prev, agentTypes: AGENT_OPTIONS.map(o => o.value) }))}
+                                                        className="text-[10px] font-black uppercase text-rose-400 hover:text-rose-300"
+                                                    >
+                                                        Seleccionar todos
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setForm(prev => ({ ...prev, agentTypes: [] }))}
+                                                        className="text-[10px] font-black uppercase text-slate-400 hover:text-white"
+                                                    >
+                                                        Limpiar
+                                                    </button>
+                                                </div>
+                                                <div className="py-1 max-h-60 overflow-y-auto">
+                                                    {AGENT_OPTIONS.map(opt => {
+                                                        const checked = form.agentTypes.includes(opt.value);
+                                                        return (
+                                                            <button
+                                                                key={opt.value}
+                                                                type="button"
+                                                                onClick={() => toggleAgent(opt.value)}
+                                                                className={`w-full px-3.5 py-2.5 text-left text-sm flex items-center gap-3 transition-colors ${checked ? 'bg-rose-500/15 text-white' : 'text-slate-300 hover:bg-slate-800/80'}`}
+                                                            >
+                                                                <span className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${checked ? 'bg-rose-600 border-rose-500 text-white' : 'border-slate-600 bg-slate-900'}`}>
+                                                                    {checked && <Check size={12} strokeWidth={3} />}
+                                                                </span>
+                                                                <span className="font-medium">{opt.label}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="space-y-1">
                                         <label className="text-[10px] font-black text-slate-500 uppercase">Parámetro Medido</label>
@@ -257,11 +371,11 @@ export default function MonitoringPage() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                                     <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center gap-4">
                                         <div className="p-3 bg-blue-500/10 rounded-xl text-blue-400"><Ear size={20} /></div>
-                                        <div><p className="text-[10px] font-bold text-slate-500 uppercase">Físicos</p><p className="text-xl font-black text-white">{records.filter(r => r.agentType === 'Físico').length}</p></div>
+                                        <div><p className="text-[10px] font-bold text-slate-500 uppercase">Físicos</p><p className="text-xl font-black text-white">{records.filter(r => hasAgent(r.agentType, 'Físico')).length}</p></div>
                                     </div>
                                     <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center gap-4">
                                         <div className="p-3 bg-emerald-500/10 rounded-xl text-emerald-400"><Wind size={20} /></div>
-                                        <div><p className="text-[10px] font-bold text-slate-500 uppercase">Químicos</p><p className="text-xl font-black text-white">{records.filter(r => r.agentType === 'Químico').length}</p></div>
+                                        <div><p className="text-[10px] font-bold text-slate-500 uppercase">Químicos</p><p className="text-xl font-black text-white">{records.filter(r => hasAgent(r.agentType, 'Químico')).length}</p></div>
                                     </div>
                                 </div>
 
@@ -367,7 +481,7 @@ export default function MonitoringPage() {
                                         {records
                                             .filter(r => {
                                                 const matchesDate = !filterDate || r.date === filterDate;
-                                                const matchesAgent = !filterAgent || r.agentType === filterAgent;
+                                                const matchesAgent = !filterAgent || hasAgent(r.agentType, filterAgent);
                                                 const matchesLoc = !filterLocation || r.location.toLowerCase().includes(filterLocation.toLowerCase());
                                                 return matchesDate && matchesAgent && matchesLoc;
                                             })
@@ -375,7 +489,13 @@ export default function MonitoringPage() {
                                             <tr key={r.id} className="group hover:bg-slate-800/30">
                                                 <td className="py-4 text-xs font-mono text-slate-400">{r.date}</td>
                                                 <td className="py-4">
-                                                    <span className="text-[10px] font-bold text-white uppercase">{r.agentType}</span>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {parseAgents(r.agentType).map((ag, idx) => (
+                                                            <span key={idx} className="px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 uppercase">
+                                                                {ag}
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 </td>
                                                 <td className="py-4 text-sm font-bold text-slate-300">{r.parameter}</td>
                                                 <td className="py-4 text-center">

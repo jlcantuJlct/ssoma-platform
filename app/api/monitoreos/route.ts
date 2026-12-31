@@ -11,7 +11,7 @@ async function ensureTable() {
         CREATE TABLE IF NOT EXISTS monitoring_records (
             id SERIAL PRIMARY KEY,
             date VARCHAR(20) NOT NULL,
-            agent_type VARCHAR(50) NOT NULL,
+            agent_type VARCHAR(200) NOT NULL,
             parameter VARCHAR(200) NOT NULL,
             location VARCHAR(200) NOT NULL,
             files JSONB,
@@ -20,6 +20,7 @@ async function ensureTable() {
         )
     `);
     try { await db.execute("ALTER TABLE monitoring_records ADD COLUMN workspace VARCHAR(100) DEFAULT 'Red Vial 6'"); } catch(e) {}
+    try { await db.execute("ALTER TABLE monitoring_records ALTER COLUMN agent_type TYPE VARCHAR(200)"); } catch(e) {}
 }
 
 // GET - Obtener todos los registros de monitoreo
