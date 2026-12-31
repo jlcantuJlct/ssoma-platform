@@ -23,7 +23,7 @@ import { exportTableToPDF, exportRecordToPDF } from "@/lib/pdfExport";
 import { uploadEvidence } from "@/lib/uploadClient";
 import { useAuth } from "@/lib/auth";
 import SearchableSelect from "@/components/SearchableSelect";
-import { SSOMA_LOCATIONS } from "@/lib/locations";
+import { SSOMA_LOCATIONS, DEFAULT_WORKSPACES, getActiveWorkspace } from "@/lib/locations";
 
 const AGENT_OPTIONS = [
     { value: 'Físico', label: 'Físico (Ruido, Iluminación, etc)' },
@@ -57,12 +57,17 @@ export default function MonitoringPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<MonitoringRecord[]>([]);
     const [isLoaded, setIsLoaded] = useState(false);
+    const activeProject = user?.workspace || getActiveWorkspace() || 'Red Vial 6';
+    const projectOptions = Array.from(new Set([...DEFAULT_WORKSPACES, activeProject]));
     const [form, setForm] = useState({
         date: new Date().toISOString().split('T')[0],
         agentTypes: ['Físico'] as AgentValue[],
-        parameter: '',
-        location: ''
+        location: activeProject
     });
+
+    useEffect(() => {
+        setForm(prev => ({ ...prev, location: activeProject }));
+    }, [activeProject]);
     const [isAgentDropdownOpen, setIsAgentDropdownOpen] = useState(false);
     const agentDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -149,7 +154,8 @@ export default function MonitoringPage() {
             setIsUploading(true);
             const uploadedUrls: string[] = [];
             for (const file of Array.from(inputFiles)) {
-                const url = await uploadEvidence(file, 'MONITOREO', `INF_${form.parameter.replace(/\s+/g, '_')}`, form.date, user?.name || 'S/N', 'monitoreo', 'higiene', form.location, 'Monitoreo Ocupacional');
+                const tag = (form.agentTypes.join('_') || 'MONITOREO').replace(/\s+/g, '_');
+                const url = await uploadEvidence(file as File, 'MONITOREO', `INF_${tag}`, form.date, user?.name || 'S/N', 'monitoreo', 'higiene', form.location || activeProject, 'Monitoreo Ocupacional');
                 uploadedUrls.push(url);
             }
             setFiles(prev => [...prev, ...uploadedUrls]);
@@ -164,11 +170,13 @@ export default function MonitoringPage() {
 
         try {
             setIsUploading(true);
+            const selectedAgentsText = form.agentTypes.join(', ');
+            const targetProject = form.location || activeProject;
             const newRecordData = {
                 date: form.date,
-                agentType: form.agentTypes.join(', '),
-                parameter: form.parameter,
-                location: form.location,
+                agentType: selectedAgentsText,
+                parameter: selectedAgentsText,
+                location: targetProject,
                 files
             };
             
@@ -186,7 +194,7 @@ export default function MonitoringPage() {
             if (result.success) {
                 const newRecord: MonitoringRecord = { id: result.id, ...newRecordData };
                 setRecords(prev => [newRecord, ...prev]);
-                setForm(prev => ({ ...prev, parameter: '', location: '' }));
+                setForm(prev => ({ ...prev, location: activeProject }));
                 setFiles([]);
                 alert("Informe de monitoreo guardado correctamente.");
             } else {
@@ -344,19 +352,29 @@ export default function MonitoringPage() {
                                         )}
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-slate-500 uppercase">Parámetro Medido</label>
-                                        <input name="form_parameter" type="text" placeholder="Ej: Ruido Ocupacional, Polvo Inhalable..." value={form.parameter} onChange={e => setForm({...form, parameter: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:border-rose-500 outline-none" required />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-slate-500 uppercase">Ubicación / Área</label>
-                                        <input name="form_location" type="text" value={form.location} onChange={e => setForm({...form, location: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:border-rose-500 outline-none" required />
+                                        <label className="text-[10px] font-black text-slate-500 uppercase">Proyecto Activo</label>
+                                        <select
+                                            name="form_location"
+                                            value={form.location}
+                                            onChange={e => setForm({ ...form, location: e.target.value })}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:border-rose-500 outline-none"
+                                            required
+                                        >
+                                            {projectOptions.map(proj => (
+                                                <option key={proj} value={proj}>
+                                                    {proj}{proj === activeProject ? ' (Activo)' : ''}
+                                                </option>
+                                            ))}
+                                        </select>
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-[10px] font-black text-slate-500 uppercase">Cargar Informe (PDF)</label>
                                         <div className="border-2 border-dashed border-slate-800 rounded-2xl p-6 hover:bg-slate-800/50 transition-all text-center group cursor-pointer relative">
                                             <input name="input_6890" type="file" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
                                             <Upload className="mx-auto text-slate-600 group-hover:text-rose-500 mb-2" size={24} />
-                                            <p className="text-[10px] font-bold text-slate-500">SUBIR INFORME TÉCNICO</p>
+                                            <p className="text-[10px] font-bold text-slate-500">
+                                                {files.length > 0 ? `${files.length} INFORME(S) CARGADO(S)` : 'SUBIR INFORME TÉCNICO'}
+                                            </p>
                                         </div>
                                     </div>
                                     <button type="submit" className="w-full bg-rose-600 hover:bg-rose-500 text-white font-black uppercase py-4 rounded-2xl shadow-xl transition-all active:scale-[0.98]">
@@ -421,20 +439,23 @@ export default function MonitoringPage() {
                                     </div>
                                     <div className="space-y-1">
                                         <div className="flex justify-between items-center px-1">
-                                            <label className="text-[9px] font-black text-slate-500 uppercase">Filtrar por Ubicación</label>
+                                            <label className="text-[9px] font-black text-slate-500 uppercase">Filtrar por Proyecto</label>
                                             {filterLocation && (
                                                 <button onClick={() => setFilterLocation("")} className="text-[9px] text-red-400 hover:text-red-300 transition-colors">
                                                     <X size={10} />
                                                 </button>
                                             )}
                                         </div>
-                                        <SearchableSelect name="SearchableSelect_21562" 
-                                            options={SSOMA_LOCATIONS.map(l => ({ id: l, label: l }))}
+                                        <select name="filterLocation"
                                             value={filterLocation}
-                                            onChange={(val: string) => setFilterLocation(val)}
-                                            placeholder="Todos los lugares..."
-                                            className="[&>div]:bg-slate-950 [&>div]:border-slate-800 [&>div]:py-1.5 [&>div]:px-3 [&>div]:text-[10px]"
-                                        />
+                                            onChange={e => setFilterLocation(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-[10px] text-white focus:border-rose-500 outline-none"
+                                        >
+                                            <option value="">Todos los Proyectos...</option>
+                                            {projectOptions.map(proj => (
+                                                <option key={proj} value={proj}>{proj}</option>
+                                            ))}
+                                        </select>
                                     </div>
                                     <div className="flex flex-col justify-end h-full">
                                         {(filterDate || filterAgent || filterLocation) && (
@@ -472,7 +493,7 @@ export default function MonitoringPage() {
                                         <tr className="text-[10px] font-black text-slate-500 uppercase border-b border-slate-800">
                                             <th className="pb-4">Fecha</th>
                                             <th className="pb-4">Agente</th>
-                                            <th className="pb-4">Parámetro</th>
+                                            <th className="pb-4">Proyecto</th>
                                             <th className="pb-4 text-center">Informe</th>
                                             <th className="pb-4 text-right">Acciones</th>
                                         </tr>
@@ -497,7 +518,7 @@ export default function MonitoringPage() {
                                                         ))}
                                                     </div>
                                                 </td>
-                                                <td className="py-4 text-sm font-bold text-slate-300">{r.parameter}</td>
+                                                <td className="py-4 text-sm font-bold text-slate-300">{r.location || activeProject}</td>
                                                 <td className="py-4 text-center">
                                                     {r.files.map((f, i) => (
                                                         <button key={i} onClick={() => setPreviewFile({url: f, type: 'pdf'})} className="p-2 bg-slate-800 text-rose-400 rounded-lg"><FileText size={16} /></button>
