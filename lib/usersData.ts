@@ -97,15 +97,6 @@ export const INITIAL_USERS: Record<string, { password: string, name: string, rol
         "phone": "+51969683799",
         "workspace": "Red Vial 6"
     },
-    "brayan.pena": {
-        "password": "BPeña@2026",
-        "name": "Brayan Jeanpool Peña Villafuerte",
-        "role": "user",
-        "email": "20173143@unica.edu.pe",
-        "phone": "+51971087023",
-        "deactivated": true,
-        "workspace": "Red Vial 6"
-    },
     "tramo4.admin": {
         "password": "Tramo4@2026",
         "name": "Admin Tramo 4",

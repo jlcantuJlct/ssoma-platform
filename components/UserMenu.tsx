@@ -2,11 +2,12 @@
 
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useAuth, ALL_USER_LIST, AVAILABLE_WORKSPACES } from "@/lib/auth";
-import { LogOut, User as UserIcon, Settings, ChevronDown, Activity, AlertTriangle } from "lucide-react";
+import { useAuth, USER_LIST, AVAILABLE_WORKSPACES } from "@/lib/auth";
+import { LogOut, User as UserIcon, Settings, ChevronDown, Activity, AlertTriangle, MessageCircle, X } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
+import InternalChatWidget, { ChatPeer, playNotificationChime } from "@/components/InternalChatWidget";
 
-function UserAvatarWithHistory({ u, presenceData, getAvatarColor, hasAlert }: { u: any, presenceData?: { name: string, lastSeen: number, location?: string }, getAvatarColor: (name: string) => string, hasAlert?: boolean }) {
+function UserAvatarWithHistory({ u, presenceData, getAvatarColor, hasAlert, unreadCount = 0, onOpenChat }: { u: any, presenceData?: { name: string, lastSeen: number, location?: string }, getAvatarColor: (name: string) => string, hasAlert?: boolean, unreadCount?: number, onOpenChat: (u: any) => void }) {
     const [history, setHistory] = useState<any[] | null>(null);
     const [loading, setLoading] = useState(false);
     const isOnline = !!presenceData;
@@ -33,11 +34,18 @@ function UserAvatarWithHistory({ u, presenceData, getAvatarColor, hasAlert }: { 
     return (
         <div 
             onMouseEnter={handleMouseEnter}
-            className={`w-8 h-8 rounded-full bg-gradient-to-br ${gradient} border-2 border-slate-900 flex items-center justify-center text-[10px] font-black text-white relative group transition-all duration-300 hover:z-30 hover:scale-125 shadow-lg cursor-pointer ${isOnline ? 'opacity-100' : 'opacity-30 grayscale hover:grayscale-0 hover:opacity-100'}`}
+            onClick={() => onOpenChat(u)}
+            title={`Chatear con ${u.name}`}
+            className={`w-8 h-8 rounded-full bg-gradient-to-br ${gradient} border-2 border-slate-900 flex items-center justify-center text-[10px] font-black text-white relative group transition-all duration-300 hover:z-30 hover:scale-125 shadow-lg cursor-pointer ${isOnline || unreadCount > 0 ? 'opacity-100' : 'opacity-30 grayscale hover:grayscale-0 hover:opacity-100'}`}
         >
             {userInitials}
             {isOnline && <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border border-slate-900 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse"></span>}
-            {hasAlert && (
+            {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 bg-rose-600 text-white text-[9px] font-black rounded-full border border-slate-950 flex items-center justify-center shadow-lg animate-bounce">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+            )}
+            {hasAlert && unreadCount === 0 && (
                 <div className="absolute -top-1 -left-1 bg-amber-500/90 rounded-full p-[2px] shadow-lg animate-pulse border border-slate-900" title="Actividad reciente (Edición/Eliminación)">
                     <AlertTriangle className="w-[10px] h-[10px] text-white" strokeWidth={3} />
                 </div>
@@ -92,7 +100,11 @@ function UserAvatarWithHistory({ u, presenceData, getAvatarColor, hasAlert }: { 
                         </div>
                     )}
                 </div>
-            </div>
+                    <div className="px-3 py-1.5 bg-emerald-950/60 border-t border-slate-800 flex items-center justify-center gap-1.5 text-[10px] font-bold text-emerald-300">
+                        <MessageCircle size={12} />
+                        Clic en el avatar para enviar mensaje
+                    </div>
+                </div>
             </div>
         </div>
     );
@@ -109,6 +121,43 @@ export default function UserMenu() {
 
     const [onlineUsers, setOnlineUsers] = useState<Record<string, { name: string, lastSeen: number, location?: string }>>({});
     const [recentAlerts, setRecentAlerts] = useState<string[]>([]);
+    const [activeChatPeer, setActiveChatPeer] = useState<ChatPeer | null>(null);
+    const [unreadBySender, setUnreadBySender] = useState<Record<string, number>>({});
+    const [incomingToast, setIncomingToast] = useState<{ id: number; senderUsername: string; senderName: string; message: string; hasImage: boolean } | null>(null);
+    const lastNotifiedMsgIdRef = useRef<number>(0);
+
+    // Poll unread internal chat messages every 4 seconds
+    useEffect(() => {
+        if (!user?.username) return;
+        const pollUnread = async () => {
+            if (document.hidden) return;
+            try {
+                const res = await fetch(`/api/internal-chat?mode=unread&username=${encodeURIComponent(user.username)}&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (data.success) {
+                    setUnreadBySender(data.unreadBySender || {});
+                    const latest = data.latestUnread;
+                    if (latest && latest.id && latest.id > lastNotifiedMsgIdRef.current) {
+                        const isFirstPoll = lastNotifiedMsgIdRef.current === 0;
+                        lastNotifiedMsgIdRef.current = latest.id;
+                        if (!isFirstPoll && activeChatPeer?.username !== latest.sender_username) {
+                            playNotificationChime();
+                            setIncomingToast({
+                                id: latest.id,
+                                senderUsername: latest.sender_username,
+                                senderName: latest.sender_name || latest.sender_username,
+                                message: latest.message || '',
+                                hasImage: Boolean(latest.image_url),
+                            });
+                        }
+                    }
+                }
+            } catch {}
+        };
+        pollUnread();
+        const interval = setInterval(pollUnread, 4000);
+        return () => clearInterval(interval);
+    }, [user?.username, activeChatPeer?.username]);
 
 
 
@@ -349,8 +398,8 @@ export default function UserMenu() {
         return colors[Math.abs(hash) % colors.length];
     };
 
-    // Filter out the current user, keep the rest of ALL_USER_LIST
-    const otherUsers = ALL_USER_LIST.filter(u => u.username !== user.username);
+    // Filter out the current user, keep only active users in USER_LIST
+    const otherUsers = USER_LIST.filter(u => u.username !== user.username);
 
     return (
         <div className="fixed top-3 right-3 md:top-6 md:right-6 z-50 flex flex-col items-end gap-3" ref={menuRef}>
@@ -420,11 +469,71 @@ export default function UserMenu() {
                             key={u.username} 
                             u={u} 
                             presenceData={presenceData} 
-                            getAvatarColor={getAvatarColor} 
+                            getAvatarColor={getAvatarColor}
+                            unreadCount={unreadBySender[u.username] || 0}
+                            onOpenChat={(target) => {
+                                setActiveChatPeer({ username: target.username, name: target.name, role: target.role });
+                                if (incomingToast?.senderUsername === target.username) setIncomingToast(null);
+                            }}
                         />
                     );
                 })}
             </div>
+
+            {/* Toast de mensaje entrante */}
+            {incomingToast && typeof document !== 'undefined' && createPortal(
+                <div className="fixed top-4 right-16 md:right-24 z-[130] w-72 bg-slate-900/95 backdrop-blur-xl border border-emerald-500/40 rounded-2xl shadow-2xl p-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-right-4">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const found = USER_LIST.find(u => u.username === incomingToast.senderUsername);
+                            setActiveChatPeer({
+                                username: incomingToast.senderUsername,
+                                name: found?.name || incomingToast.senderName
+                            });
+                            setIncomingToast(null);
+                        }}
+                        className="flex-1 text-left flex items-start gap-2.5 min-w-0"
+                    >
+                        <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 shrink-0">
+                            <MessageCircle size={16} />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-black text-white truncate">{incomingToast.senderName}</p>
+                            <p className="text-[11px] text-slate-300 line-clamp-2 mt-0.5">
+                                {incomingToast.message || (incomingToast.hasImage ? '📷 Envió una imagen' : 'Nuevo mensaje')}
+                            </p>
+                            <p className="text-[9px] text-emerald-400 font-bold mt-1">Clic para responder</p>
+                        </div>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setIncomingToast(null)}
+                        className="text-slate-500 hover:text-white p-1"
+                    >
+                        <X size={13} />
+                    </button>
+                </div>,
+                document.body
+            )}
+
+            {/* Ventana Flotante de Chat Interno */}
+            <InternalChatWidget
+                currentUser={{ username: user.username, name: user.name }}
+                activePeer={activeChatPeer}
+                isPeerOnline={Boolean(activeChatPeer && onlineUsers[activeChatPeer.username])}
+                peerLocation={activeChatPeer ? onlineUsers[activeChatPeer.username]?.location : undefined}
+                onClose={() => setActiveChatPeer(null)}
+                onConversationRead={(peerUsername) => {
+                    setUnreadBySender(prev => {
+                        if (!prev[peerUsername]) return prev;
+                        const next = { ...prev };
+                        delete next[peerUsername];
+                        return next;
+                    });
+                }}
+                getAvatarColor={getAvatarColor}
+            />
 
         </div>
     );
