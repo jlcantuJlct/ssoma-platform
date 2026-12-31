@@ -14,7 +14,9 @@ export const calculateObjectiveMonthlyStats = (
     risstmaRecords: any[],
     reporteAcRecords: any[],
     pesajeRecords: any[] = [],
-    inspectionsSubprograms: any = null
+    inspectionsSubprograms: any = null,
+    auditRecords: any[] = [],
+    monitoreoRecords: any[] = []
 ) => {
     const currentList = (programData && programData[targetObjId]) || [];
     const currentObj = OBJECTIVES.find((o: any) => o.id === targetObjId);
@@ -501,6 +503,45 @@ export const calculateObjectiveMonthlyStats = (
                 }
             }
         }
+    }
+
+    // 14. Auditoría del Sistema de Gestión (/api/informes-records) -> OBJ 09
+    if (targetObjId === 'obj9' && Array.isArray(auditRecords) && auditRecords.length > 0) {
+        const FULL_MONTH_NAMES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+        auditRecords.forEach((aud: any) => {
+            const normMonth = aud.month ? normalize(String(aud.month)).toUpperCase() : '';
+            const monthNameIdx = normMonth ? FULL_MONTH_NAMES.indexOf(normMonth) : -1;
+            const m = monthNameIdx >= 0 ? monthNameIdx : getMonthFromStr(aud.date);
+            if (m < 0 || m > 11) return;
+
+            for (const areaKey in grouped) {
+                const auditRowKey = Object.keys(grouped[areaKey]).find(k => {
+                    const l = normalize(k);
+                    return l.includes('auditoria') || l.includes('sistema de gestion') || (l.includes('revision') && l.includes('direccion'));
+                });
+                if (!auditRowKey) continue;
+                pushExec(areaKey, auditRowKey, m, { ...aud, _type: 'AUDITORIA' });
+                break;
+            }
+        });
+    }
+
+    // 15. Monitoreos Ocupacionales (/api/monitoreos) -> OBJ 05
+    if (targetObjId === 'obj5' && Array.isArray(monitoreoRecords) && monitoreoRecords.length > 0) {
+        monitoreoRecords.forEach((mon: any) => {
+            const m = getMonthFromStr(mon.date);
+            if (m < 0 || m > 11) return;
+
+            for (const areaKey in grouped) {
+                const monRowKey = Object.keys(grouped[areaKey]).find(k => {
+                    const l = normalize(k);
+                    return l.includes('monitoreo') || l.includes('higiene ocupacional') || l.includes('agentes ocupacionales');
+                });
+                if (!monRowKey) continue;
+                pushExec(areaKey, monRowKey, m, { ...mon, _type: 'MONITOREO' });
+                break;
+            }
+        });
     }
 
     // Consolidar totales mensuales con el mismo tope mensual (fulfilled = min(P, E)) que usa Programa Anual

@@ -64,6 +64,8 @@ export function DashboardCharts({
     const [reporteAcRecords, setReporteAcRecords] = useState<any[]>([]);
     const [yearObjectives, setYearObjectives] = useState<any[]>([]);
     const [pesajeRecords, setPesajeRecords] = useState<any[]>([]);
+    const [auditRecords, setAuditRecords] = useState<any[]>([]);
+    const [monitoreoRecords, setMonitoreoRecords] = useState<any[]>([]);
     const [inspectionsSubprograms, setInspectionsSubprograms] = useState<any>(null);
 
     // --- AUTH CONTEXT ---
@@ -328,7 +330,7 @@ export function DashboardCharts({
                 const activeWs = typeof getActiveWorkspace === "function" ? getActiveWorkspace() : (user?.workspace || "Red Vial 6");
                 const [
                     progRes, inspRes, hhcRes, evRes, pmaRes, 
-                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes, objRes, pesajeRes, inspSubRes
+                    atsRes, petarRes, detourRes, simRes, briRes, risRes, trainingRes, racRes, objRes, pesajeRes, inspSubRes, auditRes, monitoreoRes
                 ] = await Promise.all([
                     fetch(`/api/annual-program?year=${currentYear}`).then(r => r.json()).catch(() => ({ programData: {} })),
                     fetch(`/api/inspections?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
@@ -345,7 +347,9 @@ export function DashboardCharts({
                     fetch(`/api/reporte-ac-records?year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
                     fetch(`/api/objetivos?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ objetivos: [] })),
                     fetch(`/api/pesaje-records?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}`).then(r => r.json()).catch(() => ({ records: [] })),
-                    fetch(`/api/inspections-subprograms?workspace=${encodeURIComponent(activeWs)}`).then(r => r.json()).catch(() => ({ data: null }))
+                    fetch(`/api/inspections-subprograms?workspace=${encodeURIComponent(activeWs)}`).then(r => r.json()).catch(() => ({ data: null })),
+                    fetch(`/api/informes-records?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] })),
+                    fetch(`/api/monitoreos?workspace=${encodeURIComponent(activeWs)}&year=${currentYear}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({ records: [] }))
                 ]);
 
                 setProgramData(progRes.programData || {});
@@ -364,6 +368,8 @@ export function DashboardCharts({
                 setYearObjectives(Array.isArray(objRes.objetivos) ? objRes.objetivos : []);
                 setPesajeRecords(pesajeRes.records || []);
                 setInspectionsSubprograms(inspSubRes.data || inspSubRes.subprograms || null);
+                setAuditRecords(auditRes.records || []);
+                setMonitoreoRecords(monitoreoRes.records || []);
 
                 // Load localStorage-only records (manifiesto + residuos)
                 try {
@@ -539,7 +545,9 @@ export function DashboardCharts({
                 risstmaRecords,
                 reporteAcRecords,
                 pesajeRecords,
-                inspectionsSubprograms
+                inspectionsSubprograms,
+                auditRecords,
+                monitoreoRecords
             );
             for (let i = 0; i < 12; i++) {
                 monthlyData[i].E += rawMonthly[i].E;
